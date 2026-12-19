@@ -1,10 +1,7 @@
+import MapView from './MapView.tsx'
+
 function App() {
-  return (
-    <main>
-      <h1>Forecast Front</h1>
-      <p>Weather model maps, coming soon.</p>
-    </main>
-  )
+  return <MapView />
 }
 
 export default App
