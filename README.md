@@ -18,3 +18,12 @@ This is a basic App for visualising weather data.
    npm --prefix web run dev
    ```
 5. Open the URL shown in the terminal (usually http://localhost:5173).
+
+## Map data
+The base map uses [Natural Earth](https://www.naturalearthdata.com/) (public domain). The GeoJSON files are from the [nvkelso/natural-earth-vector](https://github.com/nvkelso/natural-earth-vector/tree/master/geojson) repository, renamed and stored in `web/public/map/`:
+
+| File here | File in the repository |
+|---|---|
+| `coastline.geojson` | `ne_50m_coastline.geojson` |
+| `borders.geojson` | `ne_50m_admin_0_boundary_lines_land.geojson` |
+| `lakes.geojson` | `ne_50m_lakes.geojson` |
