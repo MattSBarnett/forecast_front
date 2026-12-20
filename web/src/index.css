@@ -6,3 +6,20 @@ body {
 .map {
   height: 100vh;
 }
+
+.time-slider {
+  position: absolute;
+  bottom: 2.5rem;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(30rem, 90vw);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem;
+  background: white;
+  border-radius: 0.5rem;
+  box-shadow: 0 1px 6px rgb(0 0 0 / 0.3);
+  text-align: center;
+}

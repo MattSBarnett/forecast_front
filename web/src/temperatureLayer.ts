@@ -1,24 +1,17 @@
-import type { CustomLayerInterface } from 'maplibre-gl'
+import type { CustomLayerInterface, Map } from 'maplibre-gl'
 import fragmentShader from './shaders/temperature.frag.glsl?raw'
 import vertexShader from './shaders/temperature.vert.glsl?raw'
 import { createPoints, createProgram } from './webgl.ts'
-import type { Field, FieldInfo } from './weatherData.ts'
+import type { Catalogue, Field } from './weatherData.ts'
 
 // The map's coordinates run from 0 to 1 across the world (Web Mercator).
 // The rectangle is wider than one world so it also covers the repeated copies.
 const CORNERS = new Float32Array([-3, 0, 4, 0, -3, 1, 4, 1])
 
-/** Sends the temperatures to the graphics card as a one-channel image, in Celsius */
-function createTemperatureTexture(gl: WebGL2RenderingContext, { info, values }: Field) {
-  const celsius = Float32Array.from(values, (v) => v * info.scale + info.offset - 273.15)
-
+/** An empty one-channel image on the graphics card, to hold temperatures */
+function createTemperatureTexture(gl: WebGL2RenderingContext) {
   const texture = gl.createTexture()
   gl.bindTexture(gl.TEXTURE_2D, texture)
-  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4)
-  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
-  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, info.width, info.height, 0, gl.RED, gl.FLOAT, celsius)
-
   // Blend smoothly between grid points, and wrap around east to west
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
@@ -27,12 +20,21 @@ function createTemperatureTexture(gl: WebGL2RenderingContext, { info, values }: 
   return texture
 }
 
+/** Copies one step's temperatures, in Celsius, into the bound texture */
+function uploadTemperatures(gl: WebGL2RenderingContext, { info, values }: Field) {
+  const celsius = Float32Array.from(values, (v) => v * info.scale + info.offset - 273.15)
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4)
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, info.width, info.height, 0, gl.RED, gl.FLOAT, celsius)
+}
+
 /** Passes the shaders the values that are the same for every pixel */
 function setUniforms(
   gl: WebGL2RenderingContext,
   program: WebGLProgram,
   matrix: Float32Array,
-  info: FieldInfo,
+  info: Catalogue,
 ) {
   const uniform = (name: string) => gl.getUniformLocation(program, name)
   gl.uniformMatrix4fv(uniform('u_matrix'), false, matrix)
@@ -42,8 +44,17 @@ function setUniforms(
   gl.uniform2f(uniform('u_step'), info.longitudeStep, info.latitudeStep)
 }
 
+export interface TemperatureLayer extends CustomLayerInterface {
+  /** Shows different data, such as another forecast step */
+  setField: (field: Field) => void
+}
+
 /** A MapLibre layer that colours the map by temperature */
-export function temperatureLayer(field: Field): CustomLayerInterface {
+export function temperatureLayer(initialField: Field): TemperatureLayer {
+  let field = initialField
+  // True when the texture doesn't yet hold the current field
+  let needsUpload = true
+  let map: Map | null = null
   let program: WebGLProgram
   let rectangle: ReturnType<typeof createPoints>
   let texture: WebGLTexture | null = null
@@ -52,8 +63,16 @@ export function temperatureLayer(field: Field): CustomLayerInterface {
     id: 'temperature',
     type: 'custom',
 
+    setField(newField) {
+      if (newField === field) return
+      field = newField
+      needsUpload = true
+      map?.triggerRepaint()
+    },
+
     // Called once, when the layer is added to the map
-    onAdd(_map, context) {
+    onAdd(addedTo, context) {
+      map = addedTo
       const gl = context as WebGL2RenderingContext
       program = createProgram(gl, vertexShader, fragmentShader)
       rectangle = createPoints(gl, program, 'a_position', CORNERS)
@@ -64,8 +83,12 @@ export function temperatureLayer(field: Field): CustomLayerInterface {
       gl.useProgram(program)
       gl.activeTexture(gl.TEXTURE0)
       // Created on the first draw, then reused
-      texture ??= createTemperatureTexture(gl, field)
+      texture ??= createTemperatureTexture(gl)
       gl.bindTexture(gl.TEXTURE_2D, texture)
+      if (needsUpload) {
+        uploadTemperatures(gl, field)
+        needsUpload = false
+      }
       setUniforms(gl, program, Float32Array.from(defaultProjectionData.mainMatrix), field.info)
 
       gl.bindVertexArray(rectangle.vertexArray)
@@ -80,6 +103,8 @@ export function temperatureLayer(field: Field): CustomLayerInterface {
       gl.deleteVertexArray(rectangle.vertexArray)
       gl.deleteProgram(program)
       texture = null
+      needsUpload = true
+      map = null
     },
   }
 }

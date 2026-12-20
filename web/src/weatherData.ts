@@ -1,10 +1,15 @@
+/** One forecast step, as listed in latest.json */
+export interface StepInfo {
+  step: number
+  validTime: string
+  file: string
+}
+
 /** The contents of latest.json, written by pipeline/convert.py */
-export interface FieldInfo {
+export interface Catalogue {
   variable: string
   units: string
   run: string
-  step: number
-  file: string
   width: number
   height: number
   firstLongitude: number
@@ -13,10 +18,11 @@ export interface FieldInfo {
   latitudeStep: number
   scale: number
   offset: number
+  steps: StepInfo[]
 }
 
 export interface Field {
-  info: FieldInfo
+  info: Catalogue
   /** Stored integers, row by row from north to south */
   values: Int16Array
 }
@@ -27,20 +33,32 @@ async function fetchOk(path: string) {
   return response
 }
 
-export async function loadLatestField(): Promise<Field> {
-  const info: FieldInfo = await (await fetchOk('latest.json')).json()
-  const values = new Int16Array(await (await fetchOk(info.file)).arrayBuffer())
+export async function loadCatalogue(): Promise<Catalogue> {
+  return (await fetchOk('latest.json')).json()
+}
+
+async function fetchField(info: Catalogue, step: StepInfo): Promise<Field> {
+  // The run is added so the browser doesn't reuse a file from an older run
+  const response = await fetchOk(`${step.file}?run=${encodeURIComponent(info.run)}`)
+  const values = new Int16Array(await response.arrayBuffer())
 
   if (values.length !== info.width * info.height) {
     throw new Error(`Expected ${info.width * info.height} values, got ${values.length}`)
   }
-
   return { info, values }
 }
 
-/** Temperature in Celsius at the grid point nearest to a position */
-export function celsiusAt({ info, values }: Field, longitude: number, latitude: number) {
-  const column = Math.round((longitude - info.firstLongitude) / info.longitudeStep) % info.width
-  const row = Math.round((latitude - info.firstLatitude) / info.latitudeStep)
-  return values[row * info.width + column] * info.scale + info.offset - 273.15
+// Steps already loaded or loading, so each is only downloaded once
+const cache = new Map<string, Promise<Field>>()
+
+export function loadField(info: Catalogue, step: StepInfo): Promise<Field> {
+  const key = `${info.run} ${step.file}`
+  let field = cache.get(key)
+  if (!field) {
+    field = fetchField(info, step)
+    // Forget failures, so they can be tried again
+    field.catch(() => cache.delete(key))
+    cache.set(key, field)
+  }
+  return field
 }
