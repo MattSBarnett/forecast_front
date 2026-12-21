@@ -3,15 +3,16 @@ import { Map, setWorkerUrl } from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { mapStyle } from './mapStyle.ts'
-import { temperatureLayer, type TemperatureLayer } from './temperatureLayer.ts'
+import type { ColourScale } from './display.ts'
+import { fieldLayer, type FieldLayer } from './fieldLayer.ts'
 import type { Field } from './weatherData.ts'
 
 // MapLibre does its heavy work in a web worker, which Vite has to bundle for us
 setWorkerUrl(workerUrl)
 
-function MapView({ field }: { field: Field | null }) {
+function MapView({ field, scale }: { field: Field | null; scale: ColourScale | null }) {
   const containerRef = useRef<HTMLDivElement>(null)
-  const layerRef = useRef<TemperatureLayer | null>(null)
+  const layerRef = useRef<FieldLayer | null>(null)
   const [map, setMap] = useState<Map | null>(null)
 
   // Create the map once
@@ -33,16 +34,16 @@ function MapView({ field }: { field: Field | null }) {
 
   // Show the data, and again whenever it changes
   useEffect(() => {
-    if (!map || !field) return
+    if (!map || !field || !scale) return
 
     if (layerRef.current) {
-      layerRef.current.setField(field)
+      layerRef.current.setField(field, scale)
     } else {
-      layerRef.current = temperatureLayer(field)
-      // Draw the temperature underneath the coastline, lakes and borders
+      layerRef.current = fieldLayer(field, scale)
+      // Draw the data underneath the coastline, lakes and borders
       map.addLayer(layerRef.current, 'coastline')
     }
-  }, [map, field])
+  }, [map, field, scale])
 
   return <div ref={containerRef} className="map" />
 }

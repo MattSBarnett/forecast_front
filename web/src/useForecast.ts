@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
-import { loadCatalogue, loadField, type Catalogue, type Field, type TimeEntry } from './weatherData.ts'
+import { loadCatalogue, loadField, type Catalogue, type Field } from './weatherData.ts'
 
-/** Loads the catalogue, and the data for whichever time is selected */
+/** Loads the catalogue, keeps track of what is selected, and loads that field */
 export function useForecast() {
   const [catalogue, setCatalogue] = useState<Catalogue | null>(null)
-  const [timeIndex, setTimeIndex] = useState(0)
+  const [variableId, setVariableId] = useState<string | null>(null)
+  const [levelChoice, setLevelChoice] = useState<number | null>(null)
+  const [validTime, setValidTime] = useState<string | null>(null)
   const [field, setField] = useState<Field | null>(null)
 
   useEffect(() => {
@@ -13,22 +15,29 @@ export function useForecast() {
       .catch((error) => console.error('Could not load the catalogue', error))
   }, [])
 
-  // For now we always show 2 m temperature, or the first variable if there isn't any
-  const variable = catalogue?.variables.find((v) => v.shortName === '2t') ?? catalogue?.variables[0]
-  const times: TimeEntry[] | null = variable?.levels[0]?.times ?? null
+  // Until something is chosen we show 2 m temperature, or else the first variable.
+  // A choice that doesn't exist for the new selection (a level the variable lacks, say) falls back too.
+  const variable =
+    catalogue?.variables.find((v) => v.id === variableId) ??
+    catalogue?.variables.find((v) => v.shortName === '2t') ??
+    catalogue?.variables[0]
+  const level = variable?.levels.find((l) => l.level === levelChoice) ?? variable?.levels[0]
+  const times = level?.times
+  // The time stays the same when switching variable, as long as the new one has it
+  const timeIndex = Math.max(0, times?.findIndex((t) => t.validTime === validTime) ?? 0)
 
   useEffect(() => {
-    if (!catalogue || !variable || !times) return
-    // Set when another time is picked, so a slow download can't overwrite it
+    if (!catalogue || !variable || !level || !times) return
+    // Set when another selection is made, so a slow download can't overwrite it
     let outOfDate = false
 
-    loadField(catalogue, variable, times[timeIndex])
+    loadField(catalogue, variable, level.level, times[timeIndex])
       .then((loaded) => {
         if (outOfDate) return
         setField(loaded)
         // Fetch the times either side, ready for the next move of the slider
         for (const neighbour of [times[timeIndex - 1], times[timeIndex + 1]]) {
-          if (neighbour) loadField(catalogue, variable, neighbour).catch(() => {})
+          if (neighbour) loadField(catalogue, variable, level.level, neighbour).catch(() => {})
         }
       })
       .catch((error) => console.error('Could not load the field', error))
@@ -36,7 +45,17 @@ export function useForecast() {
     return () => {
       outOfDate = true
     }
-  }, [catalogue, variable, times, timeIndex])
+  }, [catalogue, variable, level, times, timeIndex])
 
-  return { times, field, timeIndex, setTimeIndex }
+  return {
+    catalogue,
+    variable,
+    level: level?.level,
+    times,
+    timeIndex,
+    field,
+    selectVariable: setVariableId,
+    selectLevel: setLevelChoice,
+    selectTime: (index: number) => times && setValidTime(times[index].validTime),
+  }
 }

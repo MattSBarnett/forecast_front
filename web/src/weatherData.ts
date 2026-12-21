@@ -49,6 +49,7 @@ export interface Catalogue {
 export interface Field {
   grid: Grid
   variable: Variable
+  level: number
   /** Stored integers, row by row from north to south */
   values: Int16Array
 }
@@ -63,7 +64,12 @@ export async function loadCatalogue(): Promise<Catalogue> {
   return (await fetchOk('latest.json')).json()
 }
 
-async function fetchField(catalogue: Catalogue, variable: Variable, time: TimeEntry): Promise<Field> {
+async function fetchField(
+  catalogue: Catalogue,
+  variable: Variable,
+  level: number,
+  time: TimeEntry,
+): Promise<Field> {
   // The catalogue's date is added so the browser doesn't reuse files from an earlier conversion
   const response = await fetchOk(`${time.file}?v=${encodeURIComponent(catalogue.generated)}`)
   const values = new Int16Array(await response.arrayBuffer())
@@ -72,17 +78,22 @@ async function fetchField(catalogue: Catalogue, variable: Variable, time: TimeEn
   if (values.length !== grid.width * grid.height) {
     throw new Error(`Expected ${grid.width * grid.height} values, got ${values.length}`)
   }
-  return { grid, variable, values }
+  return { grid, variable, level, values }
 }
 
 // Fields already loaded or loading, so each is only downloaded once
 const cache = new Map<string, Promise<Field>>()
 
-export function loadField(catalogue: Catalogue, variable: Variable, time: TimeEntry): Promise<Field> {
+export function loadField(
+  catalogue: Catalogue,
+  variable: Variable,
+  level: number,
+  time: TimeEntry,
+): Promise<Field> {
   const key = `${catalogue.generated} ${time.file}`
   let field = cache.get(key)
   if (!field) {
-    field = fetchField(catalogue, variable, time)
+    field = fetchField(catalogue, variable, level, time)
     // Forget failures, so they can be tried again
     field.catch(() => cache.delete(key))
     cache.set(key, field)
