@@ -3,12 +3,12 @@ import TimeSlider from './TimeSlider.tsx'
 import { useForecast } from './useForecast.ts'
 
 function App() {
-  const { catalogue, field, stepIndex, setStepIndex } = useForecast()
+  const { times, field, timeIndex, setTimeIndex } = useForecast()
 
   return (
     <>
       <MapView field={field} />
-      {catalogue && <TimeSlider steps={catalogue.steps} index={stepIndex} onChange={setStepIndex} />}
+      {times && <TimeSlider times={times} index={timeIndex} onChange={setTimeIndex} />}
     </>
   )
 }

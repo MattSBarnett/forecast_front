@@ -1,97 +1,216 @@
-"""Turn the downloaded GRIB2 file into files the web app can read."""
+"""Turn GRIB2 files into a catalogue and binary fields the web app can read.
 
+Works on any GRIB2 files: the catalogue is built from what is inside them.
+
+Usage: uv run convert.py [files...] [--output folder]
+"""
+
+import argparse
 import json
-from datetime import datetime, timedelta, timezone
+import shutil
+from collections import Counter
+from datetime import datetime, timezone
 from pathlib import Path
 
 import eccodes
 import numpy as np
 
 HERE = Path(__file__).parent
-SOURCE = HERE / "data" / "2t.grib2"
-OUTPUT = HERE.parent / "web" / "public" / "data"
+DEFAULT_SOURCES = HERE / "data" / "ecmwf"
+DEFAULT_OUTPUT = HERE.parent / "web" / "public" / "data"
 
-# Stored as 16-bit integers: kelvin = stored * SCALE + OFFSET
-SCALE = 0.01
-OFFSET = 273.15
-
-
-def read_messages(source: Path):
-    """Yield each field in a GRIB2 file in turn (one per forecast step)."""
-    with source.open("rb") as f:
-        while (message := eccodes.codes_grib_new_from_file(f)) is not None:
-            try:
-                yield message
-            finally:
-                eccodes.codes_release(message)
+# Values are stored as 16-bit integers, spread over most of the 16-bit range
+STORED_RANGE = 60000
 
 
-def describe_grid(message) -> dict:
-    """The details that are the same for every step."""
+def read_messages(paths):
+    """Yield (file number, message number, message) for every field in the files."""
+    for file_number, path in enumerate(paths):
+        with path.open("rb") as f:
+            message_number = 0
+            while (message := eccodes.codes_grib_new_from_file(f)) is not None:
+                try:
+                    yield file_number, message_number, message
+                finally:
+                    eccodes.codes_release(message)
+                message_number += 1
+
+
+def to_time(date: int, time: int) -> datetime:
+    return datetime.strptime(f"{date}{time:04d}", "%Y%m%d%H%M").replace(tzinfo=timezone.utc)
+
+
+def unsupported_reason(message) -> str | None:
+    """Why this field can't be shown yet, or None if it can."""
     get = lambda key: eccodes.codes_get(message, key)
-    run = datetime.strptime(f"{get('dataDate')}{get('dataTime'):04d}", "%Y%m%d%H%M")
-    first_lon = get("longitudeOfFirstGridPointInDegrees")
+    if get("gridType") != "regular_ll":
+        return f"grid type {get('gridType')}"
+    if get("jScansPositively") or get("iScansNegatively"):
+        return "rows or columns in an unexpected order"
+    if get("bitmapPresent"):
+        return "missing values"
+    return None
 
+
+def describe(message) -> dict:
+    """Everything the catalogue needs to know about one field."""
+    get = lambda key: eccodes.codes_get(message, key)
     return {
-        "variable": get("shortName"),
+        "shortName": get("shortName"),
+        "name": get("name"),
         "units": get("units"),
-        "run": run.replace(tzinfo=timezone.utc).isoformat(),
-        "width": get("Ni"),
-        "height": get("Nj"),
-        # Position of the first value, with longitude in the range -180 to 180
-        "firstLongitude": (first_lon + 180) % 360 - 180,
-        "firstLatitude": get("latitudeOfFirstGridPointInDegrees"),
-        "longitudeStep": get("iDirectionIncrementInDegrees"),
-        # Negative because rows run from north to south
-        "latitudeStep": -get("jDirectionIncrementInDegrees"),
-        "scale": SCALE,
-        "offset": OFFSET,
+        "levelType": get("typeOfLevel"),
+        "level": get("level"),
+        "run": to_time(get("dataDate"), get("dataTime")),
+        "validTime": to_time(get("validityDate"), get("validityTime")),
+        "step": get("step"),
+        "grid": {
+            "width": get("Ni"),
+            "height": get("Nj"),
+            # Position of the first value, with longitude in the range -180 to 180
+            "west": (get("longitudeOfFirstGridPointInDegrees") + 180) % 360 - 180,
+            "north": get("latitudeOfFirstGridPointInDegrees"),
+            "lonStep": get("iDirectionIncrementInDegrees"),
+            # Negative because rows run from north to south
+            "latStep": -get("jDirectionIncrementInDegrees"),
+        },
     }
 
 
-def write_step(message, grid: dict, output: Path) -> dict:
-    """Write one step's values to a binary file and return its entry for the list."""
-    step = eccodes.codes_get(message, "step")
-    kelvin = eccodes.codes_get_values(message)
-    name = f"{grid['variable']}_{step:03d}.bin"
-
-    # Little-endian, row by row, which is what the browser expects
-    stored = np.round((kelvin - OFFSET) / SCALE).astype("<i2")
-    (output / name).write_bytes(stored.tobytes())
-
-    valid_time = datetime.fromisoformat(grid["run"]) + timedelta(hours=step)
-    return {
-        "step": step,
-        "validTime": valid_time.isoformat(),
-        "file": name,
-        "min": round(float(kelvin.min()), 2),
-        "max": round(float(kelvin.max()), 2),
-    }
-
-
-def convert(source: Path, output: Path) -> None:
-    output.mkdir(parents=True, exist_ok=True)
-
+def scan(paths):
+    """Find the usable fields. When a time is available from several runs, the newest wins."""
+    chosen = {}
     grid = None
-    steps = []
-    for message in read_messages(source):
-        grid = grid or describe_grid(message)
-        steps.append(write_step(message, grid, output))
-    steps.sort(key=lambda entry: entry["step"])
+    skipped = Counter()
 
-    info = {
-        **grid,
-        # The website shows this one until it can switch between steps
-        "step": steps[0]["step"],
-        "file": steps[0]["file"],
-        "min": min(entry["min"] for entry in steps),
-        "max": max(entry["max"] for entry in steps),
-        "steps": steps,
-    }
+    for file_number, message_number, message in read_messages(paths):
+        reason = unsupported_reason(message)
+        if reason:
+            skipped[reason] += 1
+            continue
+
+        field = describe(message)
+        grid = grid or field["grid"]
+        if field["grid"] != grid:
+            skipped["a different grid from the first field"] += 1
+            continue
+
+        values = eccodes.codes_get_values(message)
+        field |= {"where": (file_number, message_number), "min": float(values.min()), "max": float(values.max())}
+
+        key = (field["shortName"], field["levelType"], field["level"], field["validTime"])
+        if key not in chosen or field["run"] > chosen[key]["run"]:
+            chosen[key] = field
+
+    return list(chosen.values()), grid, skipped
+
+
+def encoding(low: float, high: float) -> tuple[float, float]:
+    """The scale and offset that stretch low..high across the 16-bit range."""
+    scale = (high - low) / STORED_RANGE or 1.0
+    return scale, (low + high) / 2
+
+
+def clear(output: Path):
+    """Remove what an earlier conversion wrote (and nothing else)."""
+    if not output.exists():
+        return
+    for item in output.iterdir():
+        if item.is_dir():
+            shutil.rmtree(item)
+        elif item.suffix in {".bin", ".json"}:
+            item.unlink()
+
+
+def build_catalogue(fields: list[dict], grid: dict) -> dict:
+    variables = {}
+    for field in sorted(fields, key=lambda f: (f["shortName"], f["level"], f["validTime"])):
+        id = f"{field['shortName']}_{field['levelType']}"
+        variable = variables.setdefault(id, {
+            "id": id,
+            "shortName": field["shortName"],
+            "name": field["name"],
+            "units": field["units"],
+            "levelType": field["levelType"],
+            "levels": {},
+        })
+        variable["levels"].setdefault(field["level"], []).append(field)
+
+    catalogue = []
+    for variable in variables.values():
+        all_fields = [f for times in variable["levels"].values() for f in times]
+        low = min(f["min"] for f in all_fields)
+        high = max(f["max"] for f in all_fields)
+        scale, offset = encoding(low, high)
+        catalogue.append({
+            **{k: v for k, v in variable.items() if k != "levels"},
+            "scale": scale,
+            "offset": offset,
+            "min": low,
+            "max": high,
+            "levels": [
+                {
+                    "level": level,
+                    "times": [
+                        {
+                            "validTime": f["validTime"].isoformat(),
+                            "run": f["run"].isoformat(),
+                            "step": f["step"],
+                            "file": field_path(f),
+                            "min": f["min"],
+                            "max": f["max"],
+                        }
+                        for f in times
+                    ],
+                }
+                for level, times in variable["levels"].items()
+            ],
+        })
+    return {"generated": datetime.now(timezone.utc).isoformat(), "grid": grid, "variables": catalogue}
+
+
+def field_path(field: dict) -> str:
+    return f"{field['shortName']}_{field['levelType']}/{field['level']}/{field['validTime']:%Y%m%dT%H%M}.bin"
+
+
+def convert(paths: list[Path], output: Path) -> None:
+    fields, grid, skipped = scan(paths)
+    for reason, count in skipped.items():
+        print(f"Skipped {count} fields: {reason}")
+    if not fields:
+        raise SystemExit("No usable fields found")
+
+    catalogue = build_catalogue(fields, grid)
+    encodings = {v["id"]: (v["scale"], v["offset"]) for v in catalogue["variables"]}
+    wanted = {field["where"]: field for field in fields}
+
+    clear(output)
+    for file_number, message_number, message in read_messages(paths):
+        field = wanted.get((file_number, message_number))
+        if field is None:
+            continue
+        scale, offset = encodings[f"{field['shortName']}_{field['levelType']}"]
+        stored = np.round((eccodes.codes_get_values(message) - offset) / scale).astype("<i2")
+
+        target = output / field_path(field)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(stored.tobytes())
+
     # Written last, so it only ever lists files that exist
-    (output / "latest.json").write_text(json.dumps(info, indent=2) + "\n")
+    (output / "latest.json").write_text(json.dumps(catalogue, indent=2) + "\n")
+
+    names = ", ".join(v["id"] for v in catalogue["variables"])
+    print(f"Wrote {len(fields)} fields ({len(catalogue['variables'])} variables: {names})")
 
 
 if __name__ == "__main__":
-    convert(SOURCE, OUTPUT)
-    print(f"Wrote {OUTPUT}")
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("files", nargs="*", type=Path, help="GRIB2 files (default: the ECMWF download)")
+    parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
+    args = parser.parse_args()
+
+    files = args.files or sorted(DEFAULT_SOURCES.glob("*.grib2"))
+    if not files:
+        raise SystemExit("No GRIB2 files found: run fetch.py or name some files")
+    convert(files, args.output)
+    print(f"Output in {args.output}")

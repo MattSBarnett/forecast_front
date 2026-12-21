@@ -1,4 +1,5 @@
 import json
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import eccodes
@@ -8,46 +9,87 @@ import pytest
 from convert import convert, read_messages
 
 FIXTURE = Path(__file__).parents[2] / "fixtures" / "2t.grib2"
+FIXTURE_RUN = datetime(2026, 12, 19, 6, tzinfo=timezone.utc)
+
+
+def write_copies(path: Path, changes: list[dict]):
+    """Write a GRIB2 file holding a copy of the fixture for each set of changes."""
+    with path.open("wb") as out:
+        for change in changes:
+            with FIXTURE.open("rb") as f:
+                message = eccodes.codes_grib_new_from_file(f)
+            for key, value in change.items():
+                eccodes.codes_set(message, key, value)
+            eccodes.codes_write(message, out)
+            eccodes.codes_release(message)
 
 
 @pytest.fixture
-def two_steps(tmp_path):
-    """A GRIB2 file with two steps, out of order, made from the fixture."""
-    path = tmp_path / "two_steps.grib2"
-    with path.open("wb") as out:
-        for step in (3, 0):
-            with FIXTURE.open("rb") as f:
-                message = eccodes.codes_grib_new_from_file(f)
-            eccodes.codes_set(message, "step", step)
-            eccodes.codes_write(message, out)
-            eccodes.codes_release(message)
+def grib(tmp_path):
+    """Steps 3 and 0 of the same variable, out of order."""
+    path = tmp_path / "test.grib2"
+    write_copies(path, [{"step": 3}, {"step": 0}])
     return path
 
 
-def test_output_matches_eccodes(tmp_path, two_steps):
+def load(output: Path):
+    return json.loads((output / "latest.json").read_text())
+
+
+def test_values_match_eccodes(tmp_path, grib):
     output = tmp_path / "out"
-    convert(two_steps, output)
+    convert([grib], output)
 
-    info = json.loads((output / "latest.json").read_text())
-    expected = next(eccodes.codes_get_values(m) for m in read_messages(FIXTURE))
+    catalogue = load(output)
+    variable = catalogue["variables"][0]
+    expected = next(eccodes.codes_get_values(m) for _, _, m in read_messages([FIXTURE]))
 
-    for entry in info["steps"]:
-        stored = np.fromfile(output / entry["file"], dtype="<i2")
-        decoded = stored * info["scale"] + info["offset"]
-        assert decoded.size == info["width"] * info["height"] == expected.size
-        # Rounding to the nearest 0.01 can be out by at most half of that
-        assert np.abs(decoded - expected).max() <= info["scale"] / 2 + 1e-9
-
-    assert info["firstLongitude"] == -180
-    assert info["firstLatitude"] == 90
+    for level in variable["levels"]:
+        for time in level["times"]:
+            stored = np.fromfile(output / time["file"], dtype="<i2")
+            decoded = stored * variable["scale"] + variable["offset"]
+            assert decoded.size == catalogue["grid"]["width"] * catalogue["grid"]["height"] == expected.size
+            # Rounding to the nearest stored step can be out by at most half of one
+            assert np.abs(decoded - expected).max() <= variable["scale"] / 2 + 1e-9
 
 
-def test_steps_are_listed_in_order(tmp_path, two_steps):
-    convert(two_steps, tmp_path / "out")
-    info = json.loads((tmp_path / "out" / "latest.json").read_text())
+def test_catalogue_describes_the_fields(tmp_path, grib):
+    output = tmp_path / "out"
+    convert([grib], output)
+    catalogue = load(output)
 
-    assert [s["step"] for s in info["steps"]] == [0, 3]
-    assert [s["file"] for s in info["steps"]] == ["2t_000.bin", "2t_003.bin"]
-    assert info["steps"][0]["validTime"] == "2026-12-19T06:00:00+00:00"
-    assert info["steps"][1]["validTime"] == "2026-12-19T09:00:00+00:00"
-    assert info["file"] == "2t_000.bin"
+    assert catalogue["grid"]["west"] == -180
+    assert catalogue["grid"]["north"] == 90
+
+    [variable] = catalogue["variables"]
+    assert variable["id"] == "2t_heightAboveGround"
+    assert variable["units"] == "K"
+    assert [level["level"] for level in variable["levels"]] == [2]
+
+    times = variable["levels"][0]["times"]
+    assert [t["step"] for t in times] == [0, 3]
+    assert times[0]["validTime"] == FIXTURE_RUN.isoformat()
+    assert times[1]["validTime"] == (FIXTURE_RUN + timedelta(hours=3)).isoformat()
+    assert times[0]["file"] == "2t_heightAboveGround/2/20261219T0600.bin"
+
+
+def test_newest_run_wins(tmp_path):
+    """The same valid time from two runs: only the newer run is kept."""
+    path = tmp_path / "runs.grib2"
+    # 06 UTC step 0 and 03 UTC step 3 are both valid at 06 UTC
+    write_copies(path, [{"step": 0}, {"dataTime": 300, "step": 3}])
+    convert([path], tmp_path / "out")
+
+    [time] = load(tmp_path / "out")["variables"][0]["levels"][0]["times"]
+    assert time["run"] == FIXTURE_RUN.isoformat()
+
+
+def test_old_output_is_removed(tmp_path, grib):
+    output = tmp_path / "out"
+    output.mkdir()
+    (output / "stale.bin").write_bytes(b"old")
+    (output / "notes.txt").write_text("keep me")
+    convert([grib], output)
+
+    assert not (output / "stale.bin").exists()
+    assert (output / "notes.txt").exists()

@@ -2,7 +2,7 @@ import type { CustomLayerInterface, Map } from 'maplibre-gl'
 import fragmentShader from './shaders/temperature.frag.glsl?raw'
 import vertexShader from './shaders/temperature.vert.glsl?raw'
 import { createPoints, createProgram } from './webgl.ts'
-import type { Catalogue, Field } from './weatherData.ts'
+import type { Field, Grid } from './weatherData.ts'
 
 // The map's coordinates run from 0 to 1 across the world (Web Mercator).
 // The rectangle is wider than one world so it also covers the repeated copies.
@@ -21,12 +21,13 @@ function createTemperatureTexture(gl: WebGL2RenderingContext) {
 }
 
 /** Copies one step's temperatures, in Celsius, into the bound texture */
-function uploadTemperatures(gl: WebGL2RenderingContext, { info, values }: Field) {
-  const celsius = Float32Array.from(values, (v) => v * info.scale + info.offset - 273.15)
+function uploadTemperatures(gl: WebGL2RenderingContext, { grid, variable, values }: Field) {
+  // The data is in kelvin, so subtract 273.15 for Celsius
+  const celsius = Float32Array.from(values, (v) => v * variable.scale + variable.offset - 273.15)
   gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4)
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, info.width, info.height, 0, gl.RED, gl.FLOAT, celsius)
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, grid.width, grid.height, 0, gl.RED, gl.FLOAT, celsius)
 }
 
 /** Passes the shaders the values that are the same for every pixel */
@@ -34,14 +35,14 @@ function setUniforms(
   gl: WebGL2RenderingContext,
   program: WebGLProgram,
   matrix: Float32Array,
-  info: Catalogue,
+  grid: Grid,
 ) {
   const uniform = (name: string) => gl.getUniformLocation(program, name)
   gl.uniformMatrix4fv(uniform('u_matrix'), false, matrix)
   gl.uniform1i(uniform('u_temperature'), 0)
-  gl.uniform2f(uniform('u_size'), info.width, info.height)
-  gl.uniform2f(uniform('u_first'), info.firstLongitude, info.firstLatitude)
-  gl.uniform2f(uniform('u_step'), info.longitudeStep, info.latitudeStep)
+  gl.uniform2f(uniform('u_size'), grid.width, grid.height)
+  gl.uniform2f(uniform('u_first'), grid.west, grid.north)
+  gl.uniform2f(uniform('u_step'), grid.lonStep, grid.latStep)
 }
 
 export interface TemperatureLayer extends CustomLayerInterface {
@@ -89,7 +90,7 @@ export function temperatureLayer(initialField: Field): TemperatureLayer {
         uploadTemperatures(gl, field)
         needsUpload = false
       }
-      setUniforms(gl, program, Float32Array.from(defaultProjectionData.mainMatrix), field.info)
+      setUniforms(gl, program, Float32Array.from(defaultProjectionData.mainMatrix), field.grid)
 
       gl.bindVertexArray(rectangle.vertexArray)
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)

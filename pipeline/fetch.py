@@ -1,5 +1,10 @@
-"""Download global 2 m temperature from the latest ECMWF IFS run."""
+"""Download a test set of fields from the latest ECMWF IFS run.
 
+ECMWF is only a convenient free source of GRIB2 files for testing: convert.py
+accepts any GRIB2 files, wherever they came from.
+"""
+
+import shutil
 from pathlib import Path
 
 from ecmwf.opendata import Client
@@ -7,17 +12,38 @@ from ecmwf.opendata import Client
 # Forecast hours to download: 0, 3, 6 ... 48
 STEPS = list(range(0, 49, 3))
 
-target = Path(__file__).parent / "data" / "2t.grib2"
-target.parent.mkdir(exist_ok=True)
+SURFACE_PARAMS = ["2t", "msl", "10u", "10v"]
+PRESSURE_PARAMS = ["t", "gh"]
+PRESSURE_LEVELS = [850, 500]  # hPa
+
+folder = Path(__file__).parent / "data" / "ecmwf"
+shutil.rmtree(folder, ignore_errors=True)
+folder.mkdir(parents=True)
 
 # The AWS copy of the data: the ECMWF portal can be slow for larger downloads
-result = Client(source="aws").retrieve(
+# The mirror now and then answers "503 Service Unavailable" for a moment, so retry quickly
+client = Client(source="aws", retry_after=5)
+
+surface = client.retrieve(
     type="fc",
     step=STEPS,
-    param="2t",
-    target=str(target),
+    param=SURFACE_PARAMS,
+    target=str(folder / "surface.grib2"),
+)
+run = surface.datetime
+print(f"Run: {run:%Y-%m-%d %H} UTC")
+
+# Ask for the same run, in case a newer one was published in between
+client.retrieve(
+    type="fc",
+    date=int(f"{run:%Y%m%d}"),
+    time=run.hour,
+    step=STEPS,
+    levtype="pl",
+    levelist=PRESSURE_LEVELS,
+    param=PRESSURE_PARAMS,
+    target=str(folder / "pressure.grib2"),
 )
 
-print(f"Run: {result.datetime:%Y-%m-%d %H} UTC")
-print(f"Steps: {len(STEPS)}, up to +{STEPS[-1]} hours")
-print(f"Saved {target} ({target.stat().st_size / 1e6:.2f} MB)")
+for file in sorted(folder.iterdir()):
+    print(f"Saved {file} ({file.stat().st_size / 1e6:.2f} MB)")

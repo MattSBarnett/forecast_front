@@ -1,4 +1,4 @@
-import type { StepInfo } from './weatherData.ts'
+import type { TimeEntry } from './weatherData.ts'
 
 const timeFormat = new Intl.DateTimeFormat('en-GB', {
   weekday: 'short',
@@ -10,13 +10,13 @@ const timeFormat = new Intl.DateTimeFormat('en-GB', {
 })
 
 interface Props {
-  steps: StepInfo[]
+  times: TimeEntry[]
   index: number
   onChange: (index: number) => void
 }
 
-function TimeSlider({ steps, index, onChange }: Props) {
-  const { step, validTime } = steps[index]
+function TimeSlider({ times, index, onChange }: Props) {
+  const { step, validTime } = times[index]
 
   return (
     <div className="time-slider">
@@ -27,7 +27,7 @@ function TimeSlider({ steps, index, onChange }: Props) {
         id="time"
         type="range"
         min={0}
-        max={steps.length - 1}
+        max={times.length - 1}
         value={index}
         onChange={(event) => onChange(Number(event.target.value))}
       />

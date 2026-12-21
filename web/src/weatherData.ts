@@ -1,28 +1,54 @@
-/** One forecast step, as listed in latest.json */
-export interface StepInfo {
-  step: number
+/** Where the grid sits on the globe, the same for every field */
+export interface Grid {
+  width: number
+  height: number
+  /** Longitude and latitude of the first value (the north-west corner) */
+  west: number
+  north: number
+  lonStep: number
+  /** Negative, because rows run from north to south */
+  latStep: number
+}
+
+/** One field: a variable at one level and time. Listed in latest.json */
+export interface TimeEntry {
   validTime: string
+  run: string
+  step: number
   file: string
+  min: number
+  max: number
+}
+
+export interface Level {
+  level: number
+  times: TimeEntry[]
+}
+
+export interface Variable {
+  id: string
+  shortName: string
+  name: string
+  units: string
+  levelType: string
+  /** Stored integer * scale + offset = the real value, in the units above */
+  scale: number
+  offset: number
+  min: number
+  max: number
+  levels: Level[]
 }
 
 /** The contents of latest.json, written by pipeline/convert.py */
 export interface Catalogue {
-  variable: string
-  units: string
-  run: string
-  width: number
-  height: number
-  firstLongitude: number
-  firstLatitude: number
-  longitudeStep: number
-  latitudeStep: number
-  scale: number
-  offset: number
-  steps: StepInfo[]
+  generated: string
+  grid: Grid
+  variables: Variable[]
 }
 
 export interface Field {
-  info: Catalogue
+  grid: Grid
+  variable: Variable
   /** Stored integers, row by row from north to south */
   values: Int16Array
 }
@@ -37,25 +63,26 @@ export async function loadCatalogue(): Promise<Catalogue> {
   return (await fetchOk('latest.json')).json()
 }
 
-async function fetchField(info: Catalogue, step: StepInfo): Promise<Field> {
-  // The run is added so the browser doesn't reuse a file from an older run
-  const response = await fetchOk(`${step.file}?run=${encodeURIComponent(info.run)}`)
+async function fetchField(catalogue: Catalogue, variable: Variable, time: TimeEntry): Promise<Field> {
+  // The catalogue's date is added so the browser doesn't reuse files from an earlier conversion
+  const response = await fetchOk(`${time.file}?v=${encodeURIComponent(catalogue.generated)}`)
   const values = new Int16Array(await response.arrayBuffer())
 
-  if (values.length !== info.width * info.height) {
-    throw new Error(`Expected ${info.width * info.height} values, got ${values.length}`)
+  const { grid } = catalogue
+  if (values.length !== grid.width * grid.height) {
+    throw new Error(`Expected ${grid.width * grid.height} values, got ${values.length}`)
   }
-  return { info, values }
+  return { grid, variable, values }
 }
 
-// Steps already loaded or loading, so each is only downloaded once
+// Fields already loaded or loading, so each is only downloaded once
 const cache = new Map<string, Promise<Field>>()
 
-export function loadField(info: Catalogue, step: StepInfo): Promise<Field> {
-  const key = `${info.run} ${step.file}`
+export function loadField(catalogue: Catalogue, variable: Variable, time: TimeEntry): Promise<Field> {
+  const key = `${catalogue.generated} ${time.file}`
   let field = cache.get(key)
   if (!field) {
-    field = fetchField(info, step)
+    field = fetchField(catalogue, variable, time)
     // Forget failures, so they can be tried again
     field.catch(() => cache.delete(key))
     cache.set(key, field)
