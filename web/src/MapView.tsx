@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Map, setWorkerUrl } from 'maplibre-gl'
+import { Map, NavigationControl, setWorkerUrl } from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { mapStyle } from './mapStyle.ts'
@@ -36,6 +36,8 @@ function MapView({ field, scale, onHover }: Props) {
       center: [0, 30],
       zoom: 1.5,
     })
+    // Zoom in and out buttons, for when there's no scroll wheel (the legend is top-right, so go bottom-right)
+    created.addControl(new NavigationControl({ showCompass: false }), 'bottom-right')
     created.on('style.load', () => setMap(created))
     created.on('mousemove', (event) => onHoverRef.current({ lng: event.lngLat.lng, lat: event.lngLat.lat }))
     created.on('mouseout', () => onHoverRef.current(null))
