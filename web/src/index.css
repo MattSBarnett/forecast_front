@@ -43,3 +43,57 @@ body {
   gap: 0.25rem;
   font-size: 0.85rem;
 }
+
+.legend {
+  position: absolute;
+  top: 1rem;
+  right: 1rem;
+  width: 15rem;
+  padding: 0.75rem 1rem 1.75rem;
+  background: white;
+  border-radius: 0.5rem;
+  box-shadow: 0 1px 6px rgb(0 0 0 / 0.3);
+  font-size: 0.85rem;
+}
+
+.legend-title {
+  margin-bottom: 0.5rem;
+}
+
+.legend-bar {
+  height: 0.75rem;
+  border-radius: 0.2rem;
+}
+
+.legend-ticks {
+  position: relative;
+  height: 1rem;
+  margin-top: 0.15rem;
+}
+
+.legend-ticks span {
+  position: absolute;
+  transform: translateX(-50%);
+  font-size: 0.75rem;
+}
+
+.readout {
+  position: absolute;
+  bottom: 2.5rem;
+  left: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  min-width: 9rem;
+  padding: 0.5rem 0.75rem;
+  background: white;
+  border-radius: 0.5rem;
+  box-shadow: 0 1px 6px rgb(0 0 0 / 0.3);
+  font-size: 0.85rem;
+  /* Don't get in the way of the map underneath */
+  pointer-events: none;
+}
+
+.readout strong {
+  font-size: 1rem;
+}

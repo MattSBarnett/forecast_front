@@ -5,13 +5,26 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import { mapStyle } from './mapStyle.ts'
 import type { ColourScale } from './display.ts'
 import { fieldLayer, type FieldLayer } from './fieldLayer.ts'
+import type { Position } from './Readout.tsx'
 import type { Field } from './weatherData.ts'
 
 // MapLibre does its heavy work in a web worker, which Vite has to bundle for us
 setWorkerUrl(workerUrl)
 
-function MapView({ field, scale }: { field: Field | null; scale: ColourScale | null }) {
+interface Props {
+  field: Field | null
+  scale: ColourScale | null
+  /** Called with where the mouse is, or null when it leaves the map */
+  onHover: (position: Position | null) => void
+}
+
+function MapView({ field, scale, onHover }: Props) {
   const containerRef = useRef<HTMLDivElement>(null)
+  // The latest callback, so the map (created once) never calls an old one
+  const onHoverRef = useRef(onHover)
+  useEffect(() => {
+    onHoverRef.current = onHover
+  }, [onHover])
   const layerRef = useRef<FieldLayer | null>(null)
   const [map, setMap] = useState<Map | null>(null)
 
@@ -24,6 +37,8 @@ function MapView({ field, scale }: { field: Field | null; scale: ColourScale | n
       zoom: 1.5,
     })
     created.on('style.load', () => setMap(created))
+    created.on('mousemove', (event) => onHoverRef.current({ lng: event.lngLat.lng, lat: event.lngLat.lat }))
+    created.on('mouseout', () => onHoverRef.current(null))
 
     return () => {
       created.remove()

@@ -100,3 +100,32 @@ export function loadField(
   }
   return field
 }
+
+/**
+ * The value at a position, in the file's units, blended between the four nearest
+ * grid points as the map does. Null where the field has no data.
+ */
+export function sampleField({ grid, variable, values }: Field, longitude: number, latitude: number): number | null {
+  const column = (longitude - grid.west) / grid.lonStep
+  const row = (latitude - grid.north) / grid.latStep
+  if (row < 0 || row > grid.height - 1) return null
+
+  // A grid that goes all the way round the world joins up again at the edges
+  const global = grid.width * grid.lonStep >= 360 - 1e-6
+  const wrapped = global ? ((column % grid.width) + grid.width) % grid.width : column
+  if (wrapped < 0 || (!global && wrapped > grid.width - 1)) return null
+
+  const left = Math.floor(wrapped)
+  const right = global ? (left + 1) % grid.width : Math.min(left + 1, grid.width - 1)
+  const top = Math.floor(row)
+  const bottom = Math.min(top + 1, grid.height - 1)
+  const across = wrapped - left
+  const down = row - top
+
+  const at = (r: number, c: number) => values[r * grid.width + c]
+  const stored =
+    (at(top, left) * (1 - across) + at(top, right) * across) * (1 - down) +
+    (at(bottom, left) * (1 - across) + at(bottom, right) * across) * down
+
+  return stored * variable.scale + variable.offset
+}

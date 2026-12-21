@@ -69,9 +69,9 @@ function units(fileUnits: string): Pick<ColourScale, 'unit' | 'convert'> {
   }
 }
 
-/** Rounds a range outwards to tidy numbers */
+/** Rounds a range outwards to two significant figures or so (940 to 1056 becomes 940 to 1060) */
 function niceRange(low: number, high: number): [number, number] {
-  const step = 10 ** Math.floor(Math.log10(high - low || 1)) / 2
+  const step = 10 ** (Math.floor(Math.log10(high - low || 1)) - 1)
   return [Math.floor(low / step) * step, Math.ceil(high / step) * step]
 }
 
