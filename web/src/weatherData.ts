@@ -37,6 +37,8 @@ export interface Variable {
   min: number
   max: number
   levels: Level[]
+  /** Set for variables worked out here from others, rather than read from a file */
+  derivedFrom?: { u: Variable; v: Variable }
 }
 
 /** The contents of latest.json, written by pipeline/convert.py */
@@ -61,7 +63,76 @@ async function fetchOk(path: string) {
 }
 
 export async function loadCatalogue(): Promise<Catalogue> {
-  return (await fetchOk('latest.json')).json()
+  const catalogue: Catalogue = await (await fetchOk('latest.json')).json()
+  return { ...catalogue, variables: [...catalogue.variables, ...windSpeeds(catalogue.variables)] }
+}
+
+/**
+ * Wind speed from each pair of wind components that share levels and times.
+ * It is stored like any other variable (scaled 16-bit integers), so the map, legend and readout treat it the same.
+ */
+function windSpeeds(variables: Variable[]): Variable[] {
+  const pairs = [
+    { u: '10u', v: '10v', levelType: 'heightAboveGround', name: 'Derived 10 metre wind speed' },
+    { u: 'u', v: 'v', levelType: 'isobaricInhPa', name: 'Derived wind speed' },
+  ]
+  const result: Variable[] = []
+
+  for (const pair of pairs) {
+    const u = variables.find((x) => x.shortName === pair.u && x.levelType === pair.levelType)
+    const v = variables.find((x) => x.shortName === pair.v && x.levelType === pair.levelType)
+    if (!u || !v || u.units !== 'm s**-1' || v.units !== 'm s**-1') continue
+
+    const levels: Level[] = []
+    for (const uLevel of u.levels) {
+      const vLevel = v.levels.find((l) => l.level === uLevel.level)
+      if (!vLevel) continue
+      const times = uLevel.times.flatMap((uTime) => {
+        const vTime = vLevel.times.find((t) => t.validTime === uTime.validTime)
+        if (!vTime) return []
+        // The speed can't be more than this, which is all the colour scale needs
+        const max = Math.hypot(Math.max(Math.abs(uTime.min), Math.abs(uTime.max)), Math.max(Math.abs(vTime.min), Math.abs(vTime.max)))
+        return [{ ...uTime, file: `wind-speed:${uTime.file}`, min: 0, max }]
+      })
+      if (times.length) levels.push({ level: uLevel.level, times })
+    }
+    if (!levels.length) continue
+
+    const max = Math.max(...levels.flatMap((l) => l.times.map((t) => t.max)))
+    result.push({
+      id: `windspeed_${pair.levelType}`,
+      shortName: 'windspeed',
+      name: pair.name,
+      units: 'm s**-1',
+      levelType: pair.levelType,
+      // The same convention as the pipeline: the range spread over 60000 steps, centred on zero
+      scale: max / 60000,
+      offset: max / 2,
+      min: 0,
+      max,
+      levels,
+      derivedFrom: { u, v },
+    })
+  }
+  return result
+}
+
+/** Works out a wind speed field from the two components for the same time */
+async function speedField(catalogue: Catalogue, variable: Variable, level: number, time: TimeEntry): Promise<Field> {
+  const { u, v } = variable.derivedFrom!
+  const entry = (source: Variable) =>
+    source.levels.find((l) => l.level === level)!.times.find((t) => t.validTime === time.validTime)!
+  const [east, north] = await Promise.all([
+    loadField(catalogue, u, level, entry(u)),
+    loadField(catalogue, v, level, entry(v)),
+  ])
+
+  const values = new Int16Array(east.values.length)
+  for (let i = 0; i < values.length; i++) {
+    const speed = Math.hypot(east.values[i] * u.scale + u.offset, north.values[i] * v.scale + v.offset)
+    values[i] = Math.max(-32768, Math.min(32767, Math.round((speed - variable.offset) / variable.scale)))
+  }
+  return { grid: catalogue.grid, variable, level, values }
 }
 
 async function fetchField(
@@ -70,6 +141,8 @@ async function fetchField(
   level: number,
   time: TimeEntry,
 ): Promise<Field> {
+  if (variable.derivedFrom) return speedField(catalogue, variable, level, time)
+
   // The catalogue's date is added so the browser doesn't reuse files from an earlier conversion
   const response = await fetchOk(`${time.file}?v=${encodeURIComponent(catalogue.generated)}`)
   const values = new Int16Array(await response.arrayBuffer())

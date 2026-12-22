@@ -6,18 +6,21 @@ import MapView from './MapView.tsx'
 import Readout, { type Position } from './Readout.tsx'
 import TimeSlider from './TimeSlider.tsx'
 import { useForecast } from './useForecast.ts'
+import { useWind } from './useWind.ts'
 
 function App() {
   const forecast = useForecast()
   const [mouse, setMouse] = useState<Position | null>(null)
   const { catalogue, variable, level, times, timeIndex, field } = forecast
 
+  const wind = useWind(catalogue, variable, level, times?.[timeIndex].validTime)
+
   // Worked out from the field being shown, so colours always match the data on the map
   const scale = useMemo(() => field && colourScale(field.variable, field.level), [field])
 
   return (
     <>
-      <MapView field={field} scale={scale} onHover={setMouse} />
+      <MapView field={field} scale={scale} wind={wind} onHover={setMouse} />
       {catalogue && variable && level !== undefined && (
         <Controls
           variables={catalogue.variables}

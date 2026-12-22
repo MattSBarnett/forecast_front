@@ -7,6 +7,7 @@ import type { ColourScale } from './display.ts'
 import { fieldLayer, type FieldLayer } from './fieldLayer.ts'
 import type { Position } from './Readout.tsx'
 import type { Field } from './weatherData.ts'
+import { windArrows, type Wind, type WindArrows } from './windLayer.ts'
 
 // MapLibre does its heavy work in a web worker, which Vite has to bundle for us
 setWorkerUrl(workerUrl)
@@ -14,11 +15,12 @@ setWorkerUrl(workerUrl)
 interface Props {
   field: Field | null
   scale: ColourScale | null
+  wind: Wind | null
   /** Called with where the mouse is, or null when it leaves the map */
   onHover: (position: Position | null) => void
 }
 
-function MapView({ field, scale, onHover }: Props) {
+function MapView({ field, scale, wind, onHover }: Props) {
   const containerRef = useRef<HTMLDivElement>(null)
   // The latest callback, so the map (created once) never calls an old one
   const onHoverRef = useRef(onHover)
@@ -26,7 +28,23 @@ function MapView({ field, scale, onHover }: Props) {
     onHoverRef.current = onHover
   }, [onHover])
   const layerRef = useRef<FieldLayer | null>(null)
+  const arrowsRef = useRef<WindArrows | null>(null)
   const [map, setMap] = useState<Map | null>(null)
+
+  // The wind arrows. Declared before the map's own effect so they're removed before the map is
+  useEffect(() => {
+    if (!map) return
+    const arrows = windArrows(map)
+    arrowsRef.current = arrows
+    return () => {
+      arrows.remove()
+      arrowsRef.current = null
+    }
+  }, [map])
+
+  useEffect(() => {
+    arrowsRef.current?.setWind(wind)
+  }, [map, wind])
 
   // Create the map once
   useEffect(() => {

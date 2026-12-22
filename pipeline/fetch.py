@@ -13,7 +13,7 @@ from ecmwf.opendata import Client
 STEPS = list(range(0, 49, 3))
 
 SURFACE_PARAMS = ["2t", "msl", "10u", "10v"]
-PRESSURE_PARAMS = ["t", "gh"]
+PRESSURE_PARAMS = ["t", "gh", "u", "v"]
 PRESSURE_LEVELS = [850, 500]  # hPa
 
 folder = Path(__file__).parent / "data" / "ecmwf"
