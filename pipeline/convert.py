@@ -60,6 +60,8 @@ def describe(message) -> dict:
         "name": get("name"),
         "units": get("units"),
         "levelType": get("typeOfLevel"),
+        # The producing centre, such as "ecmf" for ECMWF, so the web app knows who to credit
+        "centre": get("centre"),
         "level": get("level"),
         "run": to_time(get("dataDate"), get("dataTime")),
         "validTime": to_time(get("validityDate"), get("validityTime")),
@@ -132,6 +134,7 @@ def build_catalogue(fields: list[dict], grid: dict) -> dict:
             "name": field["name"],
             "units": field["units"],
             "levelType": field["levelType"],
+            "centre": field["centre"],
             "levels": {},
         })
         variable["levels"].setdefault(field["level"], []).append(field)

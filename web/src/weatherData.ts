@@ -31,6 +31,8 @@ export interface Variable {
   name: string
   units: string
   levelType: string
+  /** Who produced the data, as GRIB names the centre ("ecmf" for ECMWF) */
+  centre?: string
   /** Stored integer * scale + offset = the real value, in the units above */
   scale: number
   offset: number
@@ -105,6 +107,7 @@ function windSpeeds(variables: Variable[]): Variable[] {
       name: pair.name,
       units: 'm s**-1',
       levelType: pair.levelType,
+      centre: u.centre,
       // The same convention as the pipeline: the range spread over 60000 steps, centred on zero
       scale: max / 60000,
       offset: max / 2,

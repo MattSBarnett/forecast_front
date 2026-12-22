@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import Controls from './Controls.tsx'
+import Credit from './Credit.tsx'
 import { colourScale } from './display.ts'
 import Legend from './Legend.tsx'
 import MapView from './MapView.tsx'
@@ -32,6 +33,7 @@ function App() {
       )}
       {field && scale && <Legend field={field} scale={scale} />}
       {field && scale && mouse && <Readout field={field} scale={scale} position={mouse} />}
+      {field && <Credit variable={field.variable} />}
       {times && <TimeSlider times={times} index={timeIndex} onChange={forecast.selectTime} />}
     </>
   )

@@ -64,6 +64,7 @@ def test_catalogue_describes_the_fields(tmp_path, grib):
     [variable] = catalogue["variables"]
     assert variable["id"] == "2t_heightAboveGround"
     assert variable["units"] == "K"
+    assert variable["centre"] == "ecmf"
     assert [level["level"] for level in variable["levels"]] == [2]
 
     times = variable["levels"][0]["times"]
