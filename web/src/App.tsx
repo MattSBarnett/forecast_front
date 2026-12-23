@@ -60,6 +60,7 @@ function App() {
             onLevel={forecast.selectLevel}
             gribOpen={gribOpen}
             onGrib={setGribOpen}
+            onClear={box && (() => setSelection(null))}
           />
         )}
         {field && scale && <Legend field={field} scale={scale} />}
