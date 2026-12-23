@@ -53,6 +53,21 @@ def unsupported_reason(message) -> str | None:
     return None
 
 
+# The ways of packing where every value is reference + a whole number * step
+EVEN_PACKINGS = {
+    "grid_simple", "grid_ccsds", "grid_jpeg", "grid_png", "grid_complex", "grid_complex_spatial_differencing",
+}
+
+
+def packing(message) -> dict | None:
+    """The values the file is able to hold, so the web app can recover exactly the ones it does."""
+    get = lambda key: eccodes.codes_get(message, key)
+    if get("packingType") not in EVEN_PACKINGS:
+        return None
+    decimal = 10.0 ** get("decimalScaleFactor")
+    return {"reference": get("referenceValue") / decimal, "step": 2.0 ** get("binaryScaleFactor") / decimal}
+
+
 def describe(message) -> dict:
     """Everything the catalogue needs to know about one field."""
     get = lambda key: eccodes.codes_get(message, key)
@@ -67,6 +82,7 @@ def describe(message) -> dict:
         "run": to_time(get("dataDate"), get("dataTime")),
         "validTime": to_time(get("validityDate"), get("validityTime")),
         "step": get("step"),
+        "packing": packing(message),
         "grid": {
             "width": get("Ni"),
             "height": get("Nj"),
@@ -162,6 +178,8 @@ def build_catalogue(fields: list[dict], grid: dict) -> dict:
                             "step": f["step"],
                             "file": field_path(f),
                             "header": header_path(f),
+                            # Left out if our own steps are too coarse to tell the file's values apart
+                            "packing": f["packing"] if f["packing"] and scale < f["packing"]["step"] else None,
                             "min": f["min"],
                             "max": f["max"],
                         }

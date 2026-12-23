@@ -10,6 +10,12 @@ export interface Grid {
   latStep: number
 }
 
+/** Every value in a GRIB message is reference + a whole number * step */
+export interface Packing {
+  reference: number
+  step: number
+}
+
 /** One field: a variable at one level and time. Listed in latest.json */
 export interface TimeEntry {
   validTime: string
@@ -18,6 +24,8 @@ export interface TimeEntry {
   file: string
   /** The GRIB message's headers as plain text */
   header: string
+  /** Null if the file's exact values can't be recovered from ours */
+  packing: Packing | null
   min: number
   max: number
 }
@@ -185,6 +193,13 @@ export function loadField(
     cache.set(key, field)
   }
   return field
+}
+
+/** One value as the GRIB file has it, undoing the rounding from storing it as a 16-bit integer */
+export function fileValue({ variable, values }: Field, packing: Packing | null, index: number): number {
+  const value = values[index] * variable.scale + variable.offset
+  if (!packing) return value
+  return packing.reference + Math.round((value - packing.reference) / packing.step) * packing.step
 }
 
 /**

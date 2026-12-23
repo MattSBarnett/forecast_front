@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { findTime, loadHeader, type Catalogue, type Variable } from './weatherData.ts'
+import ValuesGrid from './ValuesGrid.tsx'
+import { findTime, loadField, loadHeader, type Catalogue, type Field, type TimeEntry, type Variable } from './weatherData.ts'
 
 interface Props {
   catalogue: Catalogue
@@ -14,7 +15,8 @@ function GribPanel({ catalogue, variable, level, validTime }: Props) {
   const sources = variable.derivedFrom ? [variable.derivedFrom.u, variable.derivedFrom.v] : [variable]
   const [choice, setChoice] = useState(0)
   const source = sources[choice] ?? sources[0]
-  const file = findTime(source, level, validTime)?.header
+  const time = findTime(source, level, validTime)
+  const file = time?.header
 
   const [text, setText] = useState('')
   useEffect(() => {
@@ -32,6 +34,19 @@ function GribPanel({ catalogue, variable, level, validTime }: Props) {
     }
   }, [catalogue, file])
 
+  // Usually the field on the map, which is already loaded
+  const [shown, setShown] = useState<{ field: Field; time: TimeEntry } | null>(null)
+  useEffect(() => {
+    if (!time) return
+    let outOfDate = false
+    loadField(catalogue, source, level, time)
+      .then((field) => !outOfDate && setShown({ field, time }))
+      .catch((error) => console.error('Could not load the values', error))
+    return () => {
+      outOfDate = true
+    }
+  }, [catalogue, source, level, time])
+
   return (
     <aside className="grib-panel">
       {sources.length > 1 && (
@@ -47,6 +62,15 @@ function GribPanel({ catalogue, variable, level, validTime }: Props) {
         </label>
       )}
       <pre>{file ? text : 'No GRIB text for this field. Run convert.py again to create it.'}</pre>
+      {shown && (
+        <>
+          <p>
+            {shown.field.grid.width} × {shown.field.grid.height} values in {shown.field.variable.units}
+            {shown.time.packing ? ', as in the file' : ' (approximate: the file is more precise than this)'}
+          </p>
+          <ValuesGrid field={shown.field} packing={shown.time.packing} />
+        </>
+      )}
     </aside>
   )
 }

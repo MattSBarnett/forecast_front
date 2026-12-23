@@ -53,6 +53,20 @@ def test_values_match_eccodes(tmp_path, grib):
             assert np.abs(decoded - expected).max() <= variable["scale"] / 2 + 1e-9
 
 
+def test_file_values_can_be_recovered(tmp_path, grib):
+    """Moving each stored value to the nearest one the file can hold gives back the original."""
+    output = tmp_path / "out"
+    convert([grib], output)
+    variable = load(output)["variables"][0]
+    time = variable["levels"][0]["times"][0]
+    reference, step = time["packing"]["reference"], time["packing"]["step"]
+    expected = next(eccodes.codes_get_values(m) for _, _, m in read_messages([FIXTURE]))
+
+    decoded = np.fromfile(output / time["file"], dtype="<i2") * variable["scale"] + variable["offset"]
+    recovered = reference + np.round((decoded - reference) / step) * step
+    assert np.abs(recovered - expected).max() < 1e-9
+
+
 def test_catalogue_describes_the_fields(tmp_path, grib):
     output = tmp_path / "out"
     convert([grib], output)

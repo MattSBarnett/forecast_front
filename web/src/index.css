@@ -22,20 +22,78 @@ body {
 .grib-panel {
   box-sizing: border-box;
   width: min(36rem, 45vw);
-  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
   padding: 1rem;
   border-left: 1px solid #ccc;
   font-size: 0.85rem;
 }
 
-.grib-panel pre {
+.grib-panel p {
   margin: 0;
+}
+
+/* The headers and the values share the height, and scroll separately */
+.grib-panel pre,
+.values {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  overflow: auto;
+}
+
+.grib-panel pre {
   font-size: 0.75rem;
   line-height: 1.4;
 }
 
-.grib-panel label + pre {
-  margin-top: 1rem;
+.values {
+  border: 1px solid #ccc;
+  font-family: monospace;
+  font-size: 0.75rem;
+  line-height: 18px;
+  text-align: right;
+}
+
+.values > div {
+  position: relative;
+}
+
+.values span {
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  padding-right: 0.4rem;
+}
+
+.values-row {
+  position: absolute;
+  left: 0;
+}
+
+/* The longitudes and latitudes stay in view while the values scroll */
+.values-top,
+.values-side,
+.values-corner {
+  position: sticky;
+  background: #eee;
+}
+
+.values-top {
+  top: 0;
+  z-index: 2;
+}
+
+.values-side {
+  left: 0;
+  z-index: 1;
+}
+
+.values-corner {
+  left: 0;
+  z-index: 1;
 }
 
 .time-slider {
