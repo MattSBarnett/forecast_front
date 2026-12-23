@@ -6,6 +6,7 @@ import GribPanel from './GribPanel.tsx'
 import Legend from './Legend.tsx'
 import MapView from './MapView.tsx'
 import Readout, { type Position } from './Readout.tsx'
+import { selectionBox, type Selection } from './selection.ts'
 import TimeSlider from './TimeSlider.tsx'
 import { useForecast } from './useForecast.ts'
 import { useWind } from './useWind.ts'
@@ -14,6 +15,7 @@ function App() {
   const forecast = useForecast()
   const [mouse, setMouse] = useState<Position | null>(null)
   const [gribOpen, setGribOpen] = useState(false)
+  const [selection, setSelection] = useState<Selection | null>(null)
   const { catalogue, variable, level, times, timeIndex, field } = forecast
   const validTime = times?.[timeIndex].validTime
 
@@ -22,10 +24,16 @@ function App() {
   // Worked out from the field being shown, so colours always match the data on the map
   const scale = useMemo(() => field && colourScale(field.variable, field.level), [field])
 
+  // Only outlined on the map while the panel it was made in is open
+  const box = useMemo(
+    () => (catalogue && selection && gribOpen ? selectionBox(catalogue.grid, selection) : null),
+    [catalogue, selection, gribOpen],
+  )
+
   return (
     <div className="app">
       <main className="map-view">
-        <MapView field={field} scale={scale} wind={wind} onHover={setMouse} />
+        <MapView field={field} scale={scale} wind={wind} box={box} showBox={selection?.finished ?? false} onHover={setMouse} />
         {catalogue && variable && level !== undefined && (
           <Controls
             variables={catalogue.variables}
@@ -43,7 +51,14 @@ function App() {
         {times && <TimeSlider times={times} index={timeIndex} onChange={forecast.selectTime} />}
       </main>
       {gribOpen && catalogue && variable && level !== undefined && validTime && (
-        <GribPanel catalogue={catalogue} variable={variable} level={level} validTime={validTime} />
+        <GribPanel
+          catalogue={catalogue}
+          variable={variable}
+          level={level}
+          validTime={validTime}
+          selection={selection}
+          onSelect={setSelection}
+        />
       )}
     </div>
   )

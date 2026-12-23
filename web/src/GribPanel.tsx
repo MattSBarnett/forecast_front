@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import type { Selection } from './selection.ts'
+import SelectionNote from './SelectionNote.tsx'
 import ValuesGrid from './ValuesGrid.tsx'
 import { findTime, loadField, loadHeader, type Catalogue, type Field, type TimeEntry, type Variable } from './weatherData.ts'
 
@@ -7,10 +9,12 @@ interface Props {
   variable: Variable
   level: number
   validTime: string
+  selection: Selection | null
+  onSelect: (selection: Selection | null) => void
 }
 
 /** The GRIB message behind what's on the map, as plain text */
-function GribPanel({ catalogue, variable, level, validTime }: Props) {
+function GribPanel({ catalogue, variable, level, validTime, selection, onSelect }: Props) {
   // A derived variable isn't in any file, so show the messages it was worked out from
   const sources = variable.derivedFrom ? [variable.derivedFrom.u, variable.derivedFrom.v] : [variable]
   const [choice, setChoice] = useState(0)
@@ -68,7 +72,13 @@ function GribPanel({ catalogue, variable, level, validTime }: Props) {
             {shown.field.grid.width} × {shown.field.grid.height} values in {shown.field.variable.units}
             {shown.time.packing ? ', as in the file' : ' (approximate: the file is more precise than this)'}
           </p>
-          <ValuesGrid field={shown.field} packing={shown.time.packing} />
+          <ValuesGrid
+            field={shown.field}
+            packing={shown.time.packing}
+            selection={selection}
+            onSelect={onSelect}
+          />
+          <SelectionNote grid={shown.field.grid} selection={selection} onClear={() => onSelect(null)} />
         </>
       )}
     </aside>

@@ -54,6 +54,9 @@ body {
   font-size: 0.75rem;
   line-height: 18px;
   text-align: right;
+  cursor: cell;
+  /* Dragging selects cells rather than text */
+  user-select: none;
 }
 
 .values > div {
@@ -71,6 +74,10 @@ body {
 .values-row {
   position: absolute;
   left: 0;
+}
+
+.values .selected {
+  background: rgb(230 0 126 / 0.2);
 }
 
 /* The longitudes and latitudes stay in view while the values scroll */

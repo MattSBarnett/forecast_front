@@ -102,6 +102,9 @@ export function colourScale(variable: Variable, level: number): ColourScale {
   return { unit, convert, stops, centre: (stops[0].value + stops[stops.length - 1].value) / 2 }
 }
 
+export const latitudeLabel = (value: number) => `${Math.abs(value).toFixed(2)}°${value < 0 ? 'S' : 'N'}`
+export const longitudeLabel = (value: number) => `${Math.abs(value).toFixed(2)}°${value < 0 ? 'W' : 'E'}`
+
 export function levelLabel(variable: Variable, level: number): string {
   switch (variable.levelType) {
     case 'isobaricInhPa':

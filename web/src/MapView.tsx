@@ -6,6 +6,8 @@ import { mapStyle } from './mapStyle.ts'
 import type { ColourScale } from './display.ts'
 import { fieldLayer, type FieldLayer } from './fieldLayer.ts'
 import type { Position } from './Readout.tsx'
+import type { Box } from './selection.ts'
+import { selectionLayer, type SelectionLayer } from './selectionLayer.ts'
 import type { Field } from './weatherData.ts'
 import { windArrows, type Wind, type WindArrows } from './windLayer.ts'
 
@@ -16,11 +18,15 @@ interface Props {
   field: Field | null
   scale: ColourScale | null
   wind: Wind | null
+  /** An area to outline */
+  box: Box | null
+  /** Whether to move the map if the area can't be seen */
+  showBox: boolean
   /** Called with where the mouse is, or null when it leaves the map */
   onHover: (position: Position | null) => void
 }
 
-function MapView({ field, scale, wind, onHover }: Props) {
+function MapView({ field, scale, wind, box, showBox, onHover }: Props) {
   const containerRef = useRef<HTMLDivElement>(null)
   // The latest callback, so the map (created once) never calls an old one
   const onHoverRef = useRef(onHover)
@@ -29,6 +35,7 @@ function MapView({ field, scale, wind, onHover }: Props) {
   }, [onHover])
   const layerRef = useRef<FieldLayer | null>(null)
   const arrowsRef = useRef<WindArrows | null>(null)
+  const selectionRef = useRef<SelectionLayer | null>(null)
   const [map, setMap] = useState<Map | null>(null)
 
   // The wind arrows. Declared before the map's own effect so they're removed before the map is
@@ -45,6 +52,21 @@ function MapView({ field, scale, wind, onHover }: Props) {
   useEffect(() => {
     arrowsRef.current?.setWind(wind)
   }, [map, wind])
+
+  // The outline of the selected values, added after the arrows so it's drawn on top of them
+  useEffect(() => {
+    if (!map) return
+    const layer = selectionLayer(map)
+    selectionRef.current = layer
+    return () => {
+      layer.remove()
+      selectionRef.current = null
+    }
+  }, [map])
+
+  useEffect(() => {
+    selectionRef.current?.setBox(box, showBox)
+  }, [map, box, showBox])
 
   // Create the map once
   useEffect(() => {
