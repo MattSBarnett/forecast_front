@@ -3,6 +3,7 @@ import type { GeoJSONSource, Map } from 'maplibre-gl'
 import { isOnMap, MAP_EDGE, type Box } from './selection.ts'
 
 const SOURCE = 'selection'
+const MIDDLE = 'selection-middle'
 const COLOUR = '#e6007e'
 /** Anything smaller than this on screen, in pixels, is hard to spot */
 const SMALLEST = 12
@@ -17,6 +18,18 @@ function outline({ west, east, north, south }: Box): Feature {
   const bottom = latitude(south)
   const corners = [[west, top], [east, top], [east, bottom], [west, bottom], [west, top]]
   return { type: 'Feature', geometry: { type: 'Polygon', coordinates: [corners] }, properties: {} }
+}
+
+function middle({ west, east, north, south }: Box): Feature {
+  const coordinates = [(west + east) / 2, (latitude(north) + latitude(south)) / 2]
+  return { type: 'Feature', geometry: { type: 'Point', coordinates }, properties: {} }
+}
+
+/** The zoom at which the box gets big enough to spot */
+function zoomToSee({ west, east, north, south }: Box): number {
+  const degrees = Math.max(east - west, north - south)
+  // At zoom 0 the world is 512 pixels wide, and it doubles with each level
+  return Math.min(24, Math.max(0, Math.log2((SMALLEST * 360) / (512 * degrees))))
 }
 
 /** Moves the map to the box, unless it can already be seen */
@@ -49,6 +62,7 @@ export interface SelectionLayer {
 /** Adds an outline for the values selected in the GRIB panel, empty until given a box */
 export function selectionLayer(map: Map): SelectionLayer {
   map.addSource(SOURCE, { type: 'geojson', data: NOTHING })
+  map.addSource(MIDDLE, { type: 'geojson', data: NOTHING })
   // White underneath, so the outline shows on any colour
   map.addLayer({
     id: 'selection-edge',
@@ -65,15 +79,32 @@ export function selectionLayer(map: Map): SelectionLayer {
     paint: { 'line-color': COLOUR, 'line-width': 2.5 },
   })
 
+  // Marks the middle of the box when zoomed too far out to see it
+  map.addLayer({
+    id: 'selection-dot',
+    type: 'circle',
+    source: MIDDLE,
+    paint: {
+      'circle-radius': 5,
+      'circle-color': COLOUR,
+      'circle-stroke-color': 'white',
+      'circle-stroke-width': 2,
+    },
+  })
+
   return {
     setBox(box, show) {
       const drawn = box && isOnMap(box) ? box : null
       map.getSource<GeoJSONSource>(SOURCE)!.setData(drawn ? outline(drawn) : NOTHING)
+      map.getSource<GeoJSONSource>(MIDDLE)!.setData(drawn ? middle(drawn) : NOTHING)
+      if (drawn) map.setLayerZoomRange('selection-dot', 0, zoomToSee(drawn))
       if (drawn && show) reveal(map, drawn)
     },
     remove() {
+      map.removeLayer('selection-dot')
       map.removeLayer('selection-line')
       map.removeLayer('selection-edge')
+      map.removeSource(MIDDLE)
       map.removeSource(SOURCE)
     },
   }

@@ -6,7 +6,7 @@ import GribPanel from './GribPanel.tsx'
 import Legend from './Legend.tsx'
 import MapView from './MapView.tsx'
 import Readout, { type Position } from './Readout.tsx'
-import { selectionBox, type Selection } from './selection.ts'
+import { selectionAt, selectionBox, type Selection } from './selection.ts'
 import TimeSlider from './TimeSlider.tsx'
 import { useForecast } from './useForecast.ts'
 import { useWind } from './useWind.ts'
@@ -30,10 +30,22 @@ function App() {
     [catalogue, selection, gribOpen],
   )
 
+  const pickOnMap = ({ lng, lat }: Position) => {
+    if (catalogue && gribOpen) setSelection(selectionAt(catalogue.grid, lng, lat))
+  }
+
   return (
     <div className="app">
       <main className="map-view">
-        <MapView field={field} scale={scale} wind={wind} box={box} showBox={selection?.finished ?? false} onHover={setMouse} />
+        <MapView
+          field={field}
+          scale={scale}
+          wind={wind}
+          box={box}
+          showBox={selection !== null && selection.finished && selection.from === 'grid'}
+          onHover={setMouse}
+          onClick={pickOnMap}
+        />
         {catalogue && variable && level !== undefined && (
           <Controls
             variables={catalogue.variables}

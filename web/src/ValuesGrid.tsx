@@ -46,6 +46,19 @@ function ValuesGrid({ field, packing, selection, onSelect }: Props) {
     }
   }, [])
 
+  // Go to a value picked on the map, or to whatever is already selected when the panel opens
+  const opened = useRef(false)
+  useEffect(() => {
+    const element = scroller.current!
+    if (selection && (selection.from === 'map' || !opened.current)) {
+      element.scrollTo({
+        left: selection.firstColumn * COLUMN - (element.clientWidth - SIDE - COLUMN) / 2,
+        top: selection.firstRow * ROW - (element.clientHeight - ROW - ROW) / 2,
+      })
+    }
+    opened.current = true
+  }, [selection])
+
   const rows = visible(view.top, view.height, ROW, grid.height)
   const columns = visible(view.left, view.width, COLUMN, grid.width)
 

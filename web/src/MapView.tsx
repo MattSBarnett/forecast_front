@@ -24,15 +24,16 @@ interface Props {
   showBox: boolean
   /** Called with where the mouse is, or null when it leaves the map */
   onHover: (position: Position | null) => void
+  onClick: (position: Position) => void
 }
 
-function MapView({ field, scale, wind, box, showBox, onHover }: Props) {
+function MapView({ field, scale, wind, box, showBox, onHover, onClick }: Props) {
   const containerRef = useRef<HTMLDivElement>(null)
-  // The latest callback, so the map (created once) never calls an old one
-  const onHoverRef = useRef(onHover)
+  // The latest callbacks, so the map (created once) never calls old ones
+  const callbacks = useRef({ onHover, onClick })
   useEffect(() => {
-    onHoverRef.current = onHover
-  }, [onHover])
+    callbacks.current = { onHover, onClick }
+  }, [onHover, onClick])
   const layerRef = useRef<FieldLayer | null>(null)
   const arrowsRef = useRef<WindArrows | null>(null)
   const selectionRef = useRef<SelectionLayer | null>(null)
@@ -79,8 +80,9 @@ function MapView({ field, scale, wind, box, showBox, onHover }: Props) {
     // Zoom in and out buttons, for when there's no scroll wheel (the legend is top-right, so go bottom-right)
     created.addControl(new NavigationControl({ showCompass: false }), 'bottom-right')
     created.on('style.load', () => setMap(created))
-    created.on('mousemove', (event) => onHoverRef.current({ lng: event.lngLat.lng, lat: event.lngLat.lat }))
-    created.on('mouseout', () => onHoverRef.current(null))
+    created.on('mousemove', (event) => callbacks.current.onHover({ lng: event.lngLat.lng, lat: event.lngLat.lat }))
+    created.on('click', (event) => callbacks.current.onClick({ lng: event.lngLat.lng, lat: event.lngLat.lat }))
+    created.on('mouseout', () => callbacks.current.onHover(null))
 
     return () => {
       created.remove()

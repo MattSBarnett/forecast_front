@@ -8,6 +8,19 @@ export interface Selection {
   lastColumn: number
   /** False while the mouse is still being dragged */
   finished: boolean
+  /** Where it was made. The other one then moves to show it */
+  from: 'grid' | 'map'
+}
+
+/** Selects the value nearest to a place on the map, or nothing if it's outside the grid */
+export function selectionAt(grid: Grid, longitude: number, latitude: number): Selection | null {
+  // How far east of the first column, going round the world if need be
+  const east = (((longitude - grid.west) % 360) + 360) % 360
+  const column = Math.round(east / grid.lonStep) % Math.round(360 / grid.lonStep)
+  const row = Math.round((latitude - grid.north) / grid.latStep)
+  if (column >= grid.width || row < 0 || row >= grid.height) return null
+
+  return { firstRow: row, lastRow: row, firstColumn: column, lastColumn: column, finished: true, from: 'map' }
 }
 
 /** An area of the globe in degrees */

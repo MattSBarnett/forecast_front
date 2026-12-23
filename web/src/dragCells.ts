@@ -50,6 +50,7 @@ export function dragCells(
       firstColumn: Math.min(start.column, last.column),
       lastColumn: Math.max(start.column, last.column),
       finished,
+      from: 'grid',
     })
   const update = () => {
     const now = cell()
