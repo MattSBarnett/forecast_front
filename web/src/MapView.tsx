@@ -4,6 +4,7 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { mapStyle } from './mapStyle.ts'
 import type { ColourScale } from './display.ts'
+import { dragBox, type OnBox } from './dragBox.ts'
 import { fieldLayer, type FieldLayer } from './fieldLayer.ts'
 import type { Position } from './Readout.tsx'
 import type { Box } from './selection.ts'
@@ -25,15 +26,17 @@ interface Props {
   /** Called with where the mouse is, or null when it leaves the map */
   onHover: (position: Position | null) => void
   onClick: (position: Position) => void
+  /** Called as a box is drawn with Shift + drag, or null to leave that zooming the map */
+  onBox: OnBox | null
 }
 
-function MapView({ field, scale, wind, box, showBox, onHover, onClick }: Props) {
+function MapView({ field, scale, wind, box, showBox, onHover, onClick, onBox }: Props) {
   const containerRef = useRef<HTMLDivElement>(null)
   // The latest callbacks, so the map (created once) never calls old ones
-  const callbacks = useRef({ onHover, onClick })
+  const callbacks = useRef({ onHover, onClick, onBox })
   useEffect(() => {
-    callbacks.current = { onHover, onClick }
-  }, [onHover, onClick])
+    callbacks.current = { onHover, onClick, onBox }
+  }, [onHover, onClick, onBox])
   const layerRef = useRef<FieldLayer | null>(null)
   const arrowsRef = useRef<WindArrows | null>(null)
   const selectionRef = useRef<SelectionLayer | null>(null)
@@ -68,6 +71,11 @@ function MapView({ field, scale, wind, box, showBox, onHover, onClick }: Props) 
   useEffect(() => {
     selectionRef.current?.setBox(box, showBox)
   }, [map, box, showBox])
+
+  const canBox = onBox !== null
+  useEffect(() => {
+    if (map && canBox) return dragBox(map, (...box) => callbacks.current.onBox?.(...box))
+  }, [map, canBox])
 
   // Create the map once
   useEffect(() => {

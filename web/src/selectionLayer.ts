@@ -96,8 +96,10 @@ export function selectionLayer(map: Map): SelectionLayer {
     setBox(box, show) {
       const drawn = box && isOnMap(box) ? box : null
       map.getSource<GeoJSONSource>(SOURCE)!.setData(drawn ? outline(drawn) : NOTHING)
-      map.getSource<GeoJSONSource>(MIDDLE)!.setData(drawn ? middle(drawn) : NOTHING)
-      if (drawn) map.setLayerZoomRange('selection-dot', 0, zoomToSee(drawn))
+      // A big box can be seen at any zoom, so never needs the dot
+      const dotUntil = drawn ? zoomToSee(drawn) : 0
+      map.getSource<GeoJSONSource>(MIDDLE)!.setData(drawn && dotUntil > 0 ? middle(drawn) : NOTHING)
+      if (dotUntil > 0) map.setLayerZoomRange('selection-dot', 0, dotUntil)
       if (drawn && show) reveal(map, drawn)
     },
     remove() {

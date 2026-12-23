@@ -10,7 +10,14 @@ interface Props {
 
 /** Says what is selected in the values grid, or how to select something */
 function SelectionNote({ grid, selection, onClear }: Props) {
-  if (!selection) return <p>Drag across the numbers to outline them on the map, or click the map to find its number.</p>
+  if (!selection) {
+    return (
+      <p>
+        Drag across the numbers to outline them on the map. Or click the map to find its number, or Shift + drag
+        there to select an area.
+      </p>
+    )
+  }
 
   const { firstRow, lastRow, firstColumn, lastColumn } = selection
   const latitude = (row: number) => latitudeLabel(grid.north + row * grid.latStep)

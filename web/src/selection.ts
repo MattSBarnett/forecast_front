@@ -23,6 +23,35 @@ export function selectionAt(grid: Grid, longitude: number, latitude: number): Se
   return { firstRow: row, lastRow: row, firstColumn: column, lastColumn: column, finished: true, from: 'map' }
 }
 
+/** The first and last whole number in a range, kept within 0 to count - 1. Nothing if it's all outside */
+function within(from: number, to: number, count: number): [number, number] | null {
+  const first = Math.round(Math.min(from, to))
+  const last = Math.round(Math.max(from, to))
+  if (last < 0 || first >= count) return null
+  return [Math.max(first, 0), Math.min(last, count - 1)]
+}
+
+/** Selects the values between two places on the map, or nothing if they're all outside the grid */
+export function selectionBetween(
+  grid: Grid,
+  start: { lng: number; lat: number },
+  end: { lng: number; lat: number },
+  finished: boolean,
+): Selection | null {
+  // The map repeats, so use the copy of the grid nearest to the box. A box across the edge of
+  // the grid is cut off there, as the columns either side of it are at opposite ends of the file
+  const middle = grid.west + ((grid.width - 1) * grid.lonStep) / 2
+  const west = grid.west + 360 * Math.round(((start.lng + end.lng) / 2 - middle) / 360)
+
+  const columns = within((start.lng - west) / grid.lonStep, (end.lng - west) / grid.lonStep, grid.width)
+  const rows = within((start.lat - grid.north) / grid.latStep, (end.lat - grid.north) / grid.latStep, grid.height)
+  if (!columns || !rows) return null
+
+  const [firstColumn, lastColumn] = columns
+  const [firstRow, lastRow] = rows
+  return { firstRow, lastRow, firstColumn, lastColumn, finished, from: 'map' }
+}
+
 /** An area of the globe in degrees */
 export interface Box {
   west: number

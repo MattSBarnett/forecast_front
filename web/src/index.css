@@ -11,6 +11,7 @@ body {
 /* The map and everything drawn on top of it */
 .map-view {
   position: relative;
+  container-type: inline-size;
   flex: 1;
   min-width: 0;
 }
@@ -192,6 +193,13 @@ body {
 
 .readout strong {
   font-size: 1rem;
+}
+
+/* Without room beside the time slider, go above it */
+@container (max-width: 54rem) {
+  .readout {
+    bottom: 8.5rem;
+  }
 }
 
 .credit {
