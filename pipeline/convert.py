@@ -7,6 +7,7 @@ Usage: uv run convert.py [files...] [--output folder]
 
 import argparse
 import json
+import re
 import shutil
 from collections import Counter
 from datetime import datetime, timezone
@@ -160,6 +161,7 @@ def build_catalogue(fields: list[dict], grid: dict) -> dict:
                             "run": f["run"].isoformat(),
                             "step": f["step"],
                             "file": field_path(f),
+                            "header": header_path(f),
                             "min": f["min"],
                             "max": f["max"],
                         }
@@ -174,6 +176,23 @@ def build_catalogue(fields: list[dict], grid: dict) -> dict:
 
 def field_path(field: dict) -> str:
     return f"{field['shortName']}_{field['levelType']}/{field['level']}/{field['validTime']:%Y%m%dT%H%M}.bin"
+
+
+def header_path(field: dict) -> str:
+    return field_path(field).removesuffix(".bin") + ".txt"
+
+
+# How ecCodes prints the data: a line describing it, then the first hundred values in braces
+DATA_VALUES = re.compile(r"^(\S+ +codedValues = \(.*?\)) \{\n.*?^\}.*?\n", re.MULTILINE | re.DOTALL)
+
+
+def write_header(message, source: str, target: Path) -> None:
+    """Write the message as plain text, section by section, leaving out the data values."""
+    # ecCodes can only write to a real file, so tidy up its text afterwards
+    with target.open("w", encoding="utf-8") as f:
+        eccodes.codes_dump(message, f, "wmo")
+    text = DATA_VALUES.sub(r"\1\n", target.read_text(encoding="utf-8"))
+    target.write_text(f"{source}\n\n{text}", encoding="utf-8", newline="\n")
 
 
 def convert(paths: list[Path], output: Path) -> None:
@@ -198,6 +217,9 @@ def convert(paths: list[Path], output: Path) -> None:
         target = output / field_path(field)
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(stored.tobytes())
+
+        source = f"{paths[file_number].name}, message {message_number + 1}"
+        write_header(message, source, output / header_path(field))
 
     # Written last, so it only ever lists files that exist
     (output / "latest.json").write_text(json.dumps(catalogue, indent=2) + "\n")

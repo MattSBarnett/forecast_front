@@ -3,8 +3,39 @@ body {
   font-family: system-ui, sans-serif;
 }
 
-.map {
+.app {
+  display: flex;
   height: 100vh;
+}
+
+/* The map and everything drawn on top of it */
+.map-view {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.map {
+  height: 100%;
+}
+
+.grib-panel {
+  box-sizing: border-box;
+  width: min(36rem, 45vw);
+  overflow: auto;
+  padding: 1rem;
+  border-left: 1px solid #ccc;
+  font-size: 0.85rem;
+}
+
+.grib-panel pre {
+  margin: 0;
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.grib-panel label + pre {
+  margin-top: 1rem;
 }
 
 .time-slider {
@@ -12,7 +43,7 @@ body {
   bottom: 2.5rem;
   left: 50%;
   transform: translateX(-50%);
-  width: min(30rem, 90vw);
+  width: min(30rem, 90%);
   box-sizing: border-box;
   display: flex;
   flex-direction: column;

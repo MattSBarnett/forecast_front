@@ -74,6 +74,24 @@ def test_catalogue_describes_the_fields(tmp_path, grib):
     assert times[0]["file"] == "2t_heightAboveGround/2/20261219T0600.bin"
 
 
+def test_header_text(tmp_path, grib):
+    """Each field gets its own message as text, without the data values."""
+    output = tmp_path / "out"
+    convert([grib], output)
+    times = load(output)["variables"][0]["levels"][0]["times"]
+    first, second = [(output / t["header"]).read_text(encoding="utf-8") for t in times]
+
+    # The fixture file holds step 3 first, then step 0
+    assert first.startswith("test.grib2, message 2\n")
+    assert "forecastTime = 0\n" in first
+    assert second.startswith("test.grib2, message 1\n")
+    assert "forecastTime = 3\n" in second
+
+    assert "codedValues = (1038240," in first
+    assert "more values" not in first
+    assert first.rstrip().endswith("7777 = 7777")
+
+
 def test_newest_run_wins(tmp_path):
     """The same valid time from two runs: only the newer run is kept."""
     path = tmp_path / "runs.grib2"

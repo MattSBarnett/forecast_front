@@ -16,6 +16,8 @@ export interface TimeEntry {
   run: string
   step: number
   file: string
+  /** The GRIB message's headers as plain text */
+  header: string
   min: number
   max: number
 }
@@ -120,11 +122,19 @@ function windSpeeds(variables: Variable[]): Variable[] {
   return result
 }
 
+/** The headers of one GRIB message, as plain text */
+export async function loadHeader(catalogue: Catalogue, file: string): Promise<string> {
+  return (await fetchOk(`${file}?v=${encodeURIComponent(catalogue.generated)}`)).text()
+}
+
+export function findTime(variable: Variable, level: number, validTime: string): TimeEntry | undefined {
+  return variable.levels.find((l) => l.level === level)?.times.find((t) => t.validTime === validTime)
+}
+
 /** Works out a wind speed field from the two components for the same time */
 async function speedField(catalogue: Catalogue, variable: Variable, level: number, time: TimeEntry): Promise<Field> {
   const { u, v } = variable.derivedFrom!
-  const entry = (source: Variable) =>
-    source.levels.find((l) => l.level === level)!.times.find((t) => t.validTime === time.validTime)!
+  const entry = (source: Variable) => findTime(source, level, time.validTime)!
   const [east, north] = await Promise.all([
     loadField(catalogue, u, level, entry(u)),
     loadField(catalogue, v, level, entry(v)),

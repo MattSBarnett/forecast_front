@@ -7,9 +7,11 @@ interface Props {
   level: number
   onVariable: (id: string) => void
   onLevel: (level: number) => void
+  gribOpen: boolean
+  onGrib: (open: boolean) => void
 }
 
-function Controls({ variables, variable, level, onVariable, onLevel }: Props) {
+function Controls({ variables, variable, level, onVariable, onLevel, gribOpen, onGrib }: Props) {
   // Pressure levels are listed from the ground upwards, so highest pressure first
   const levels = variable.levels
     .map((l) => l.level)
@@ -41,6 +43,9 @@ function Controls({ variables, variable, level, onVariable, onLevel }: Props) {
           </select>
         </label>
       )}
+      <button type="button" onClick={() => onGrib(!gribOpen)}>
+        {gribOpen ? 'Hide GRIB text' : 'Show GRIB text'}
+      </button>
     </div>
   )
 }
