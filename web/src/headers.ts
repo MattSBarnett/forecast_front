@@ -5,6 +5,9 @@ export interface HeaderItem {
   section: number
   /** The bytes it takes up, counted from the start of its section */
   bytes: string
+  /** The same bytes counted from the start of the message: the first one (from 0), and the one after the last */
+  start: number
+  end: number
   name: string
   value: string
   /** What the value stands for, when it's a code */
@@ -22,13 +25,20 @@ export interface HeaderLine {
 export function parseHeader(text: string): HeaderLine[] {
   // Section 0 is the only one without a heading
   let section = 0
+  let sectionStart = 0
+  let sectionLength = 16
   return text.trimEnd().split('\n').map((line) => {
-    const heading = line.match(/^=+ +SECTION_(\d+) /)
-    if (heading) section = Number(heading[1])
+    const heading = line.match(/^=+ +SECTION_(\d+) \( length=(\d+)/)
+    if (heading) {
+      section = Number(heading[1])
+      sectionStart += sectionLength
+      sectionLength = Number(heading[2])
+    }
 
     const parts = line.match(/^(\d+(?:-\d+)?) +(\S+) = (.*)$/)
     if (!parts) return { text: line, item: null }
     const [, bytes, name, content] = parts
+    const [first, last = first] = bytes.split('-').map(Number)
     const code = content.match(/^(\S+) \[(.*)\((\S+\.table)\) \]$/)
     return {
       text: line,
@@ -36,6 +46,8 @@ export function parseHeader(text: string): HeaderLine[] {
         id: `${section}/${bytes}/${name}`,
         section,
         bytes,
+        start: sectionStart + first - 1,
+        end: sectionStart + last,
         name,
         value: code ? code[1] : content,
         meaning: code ? code[2].trim() : null,

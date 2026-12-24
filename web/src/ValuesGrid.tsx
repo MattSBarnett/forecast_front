@@ -1,18 +1,9 @@
-import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
+import { useEffect, useRef, type PointerEvent, type ReactNode } from 'react'
 import { latitudeLabel, longitudeLabel } from './display.ts'
 import { COLUMN, dragCells, ROW, SIDE } from './dragCells.ts'
+import { useView, visible } from './scrolling.ts'
 import type { Selection } from './selection.ts'
 import { fileValue, type Field, type Packing } from './weatherData.ts'
-
-/** Extra rows and columns drawn beyond the edges, so scrolling doesn't show gaps */
-const SPARE = 5
-
-/** The numbers of the rows or columns in view */
-function visible(scroll: number, length: number, size: number, count: number): number[] {
-  const first = Math.max(0, Math.floor(scroll / size) - SPARE)
-  const last = Math.min(count - 1, Math.ceil((scroll + length) / size) + SPARE)
-  return Array.from({ length: Math.max(0, last - first + 1) }, (_, i) => first + i)
-}
 
 interface Props {
   field: Field
@@ -25,26 +16,8 @@ interface Props {
 function ValuesGrid({ field, packing, selection, onSelect }: Props) {
   const { grid } = field
   const scroller = useRef<HTMLDivElement>(null)
-  const [view, setView] = useState({ left: 0, top: 0, width: 0, height: 0 })
-
   // There can be a million values, so only the ones in view are drawn
-  useEffect(() => {
-    const element = scroller.current!
-    const update = () =>
-      setView({
-        left: element.scrollLeft,
-        top: element.scrollTop,
-        width: element.clientWidth,
-        height: element.clientHeight,
-      })
-    const observer = new ResizeObserver(update)
-    observer.observe(element)
-    element.addEventListener('scroll', update)
-    return () => {
-      observer.disconnect()
-      element.removeEventListener('scroll', update)
-    }
-  }, [])
+  const view = useView(scroller)
 
   // Go to values picked on the map, or to whatever is already selected when the panel opens
   const opened = useRef(false)

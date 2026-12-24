@@ -37,7 +37,8 @@ body {
 
 /* The headers and the values share the height, and scroll separately */
 .grib-panel pre,
-.values {
+.values,
+.bytes {
   flex: 1;
   min-height: 0;
   margin: 0;
@@ -58,6 +59,7 @@ body {
 }
 
 .header-item.chosen,
+.bytes .chosen,
 .code-table .chosen {
   background: rgb(230 0 126 / 0.2);
 }
@@ -70,7 +72,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: 0.4rem;
-  max-height: 45%;
+  max-height: 38%;
   overflow: auto;
   box-sizing: border-box;
   padding: 0.6rem 0.75rem;
@@ -86,11 +88,15 @@ body {
   overflow-wrap: anywhere;
 }
 
+.header-note-top button {
+  flex-shrink: 0;
+}
+
 /* Rows are positioned from here, to scroll to the one that applies */
 .code-table {
   position: relative;
   flex-shrink: 0;
-  max-height: 8rem;
+  max-height: 6.5rem;
   overflow: auto;
   background: white;
   border: 1px solid #ccc;
@@ -145,6 +151,42 @@ body {
 
 .values .selected {
   background: rgb(230 0 126 / 0.2);
+}
+
+.panel-views {
+  display: flex;
+  gap: 1rem;
+}
+
+.bytes {
+  border: 1px solid #ccc;
+  font-family: monospace;
+  font-size: 0.75rem;
+  line-height: 18px;
+  white-space: pre;
+  cursor: pointer;
+}
+
+.bytes > div {
+  position: relative;
+}
+
+.bytes-row {
+  position: absolute;
+  left: 0;
+}
+
+.bytes-position {
+  display: inline-block;
+  width: 7ch;
+  margin-right: 1ch;
+  color: #555;
+  text-align: right;
+  user-select: none;
+}
+
+.bytes-hex {
+  display: inline-block;
 }
 
 /* The longitudes and latitudes stay in view while the values scroll */

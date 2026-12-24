@@ -26,6 +26,8 @@ export interface TimeEntry {
   file: string
   /** The GRIB message's headers as plain text */
   header: string
+  /** The GRIB message itself, byte for byte. Missing if the data was converted before this was added */
+  message?: string
   /** Null if the file's exact values can't be recovered from ours */
   packing: Packing | null
   min: number
@@ -135,6 +137,12 @@ function windSpeeds(variables: Variable[]): Variable[] {
 /** The headers of one GRIB message, as plain text */
 export async function loadHeader(catalogue: Catalogue, file: string): Promise<string> {
   return (await fetchOk(`${file}?v=${encodeURIComponent(catalogue.generated)}`)).text()
+}
+
+/** One GRIB message, exactly as it is in the file */
+export async function loadMessage(catalogue: Catalogue, file: string): Promise<Uint8Array> {
+  const response = await fetchOk(`${file}?v=${encodeURIComponent(catalogue.generated)}`)
+  return new Uint8Array(await response.arrayBuffer())
 }
 
 /** The code tables that the headers use, by name */

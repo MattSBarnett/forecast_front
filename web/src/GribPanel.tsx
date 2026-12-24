@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import BytesView from './BytesView.tsx'
 import HeaderNote from './HeaderNote.tsx'
 import HeaderText from './HeaderText.tsx'
 import { parseHeader, type CodeTable } from './headers.ts'
@@ -9,6 +10,7 @@ import {
   findTime,
   loadField,
   loadHeader,
+  loadMessage,
   loadTables,
   type Catalogue,
   type Field,
@@ -61,7 +63,22 @@ function GribPanel({ catalogue, variable, level, validTime, selection, onSelect 
 
   // The item being explained, kept when moving to another message that has it too
   const [chosen, setChosen] = useState<string | null>(null)
-  const item = lines.find((line) => line.item?.id === chosen)?.item
+  const item = lines.find((line) => line.item?.id === chosen)?.item ?? null
+
+  // What's under the headers: the values worked out from the message, or its bytes
+  const [raw, setRaw] = useState(false)
+  const messageFile = time?.message
+  const [bytes, setBytes] = useState<Uint8Array | null>(null)
+  useEffect(() => {
+    if (!raw || !messageFile) return
+    let outOfDate = false
+    loadMessage(catalogue, messageFile)
+      .then((loaded) => !outOfDate && setBytes(loaded))
+      .catch((error) => console.error('Could not load the raw message', error))
+    return () => {
+      outOfDate = true
+    }
+  }, [catalogue, raw, messageFile])
 
   // Usually the field on the map, which is already loaded
   const [shown, setShown] = useState<{ field: Field; time: TimeEntry } | null>(null)
@@ -97,7 +114,23 @@ function GribPanel({ catalogue, variable, level, validTime, selection, onSelect 
       )}
       {file && item && <HeaderNote item={item} lines={lines} tables={tables} onClose={() => setChosen(null)} />}
       {file && !item && <p className="hint">Click a line to see what it means</p>}
-      {shown && (
+      <div className="panel-views" role="radiogroup" aria-label="Show under the headers">
+        <label>
+          <input type="radio" name="panel-view" checked={!raw} onChange={() => setRaw(false)} /> Values
+        </label>
+        <label>
+          <input type="radio" name="panel-view" checked={raw} onChange={() => setRaw(true)} /> Raw bytes
+        </label>
+      </div>
+      {raw && !messageFile && <p>No raw bytes for this field. Run convert.py again to create them.</p>}
+      {raw && messageFile && bytes && (
+        <>
+          <p>{bytes.length.toLocaleString('en')} bytes, as in the file, in hex and as text</p>
+          <BytesView bytes={bytes} lines={lines} item={item} onChoose={setChosen} />
+          {!item && <p className="hint">Click a byte to see which header it belongs to, or a header to see its bytes</p>}
+        </>
+      )}
+      {!raw && shown && (
         <>
           <p>
             {shown.field.grid.width} × {shown.field.grid.height} values in {shown.field.variable.units}

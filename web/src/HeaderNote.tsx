@@ -33,6 +33,7 @@ function HeaderNote({ item, lines, tables, onClose }: Props) {
       </div>
       <p>
         Section {item.section}, {item.bytes.includes('-') ? 'bytes' : 'byte'} {item.bytes}
+        {item.section > 0 && ` (${item.start + 1}${item.end > item.start + 1 ? `-${item.end}` : ''} in the message)`}
       </p>
       <p>{explain(item.name) ?? 'There is no explanation for this one yet, but the spec below describes it.'}</p>
       {item.meaning && (

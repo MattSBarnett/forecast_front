@@ -180,6 +180,7 @@ def build_catalogue(fields: list[dict], grid: dict) -> dict:
                             "step": f["step"],
                             "file": field_path(f),
                             "header": header_path(f),
+                            "message": message_path(f),
                             # Left out if our own steps are too coarse to tell the file's values apart
                             "packing": f["packing"] if f["packing"] and scale < f["packing"]["step"] else None,
                             "min": f["min"],
@@ -200,6 +201,10 @@ def field_path(field: dict) -> str:
 
 def header_path(field: dict) -> str:
     return field_path(field).removesuffix(".bin") + ".txt"
+
+
+def message_path(field: dict) -> str:
+    return field_path(field).removesuffix(".bin") + ".grib2"
 
 
 # How ecCodes prints the data: a line describing it, then the first hundred values in braces
@@ -252,6 +257,9 @@ def convert(paths: list[Path], output: Path) -> None:
         target = output / field_path(field)
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(stored.tobytes())
+
+        # The message exactly as it is in the file, for the raw view
+        (output / message_path(field)).write_bytes(eccodes.codes_get_message(message))
 
         source = f"{paths[file_number].name}, message {message_number + 1}"
         tables |= write_header(message, source, output / header_path(field))

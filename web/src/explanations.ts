@@ -137,7 +137,7 @@ const EXPLANATIONS: Record<string, string> = {
   // Sections 6 to 8: missing points, the values and the end
   bitMapIndicator: 'Whether section 6 has a map of which points have a value. 255 means every point has one.',
   codedValues:
-    'The values themselves, packed as section 5 describes. The numbers in brackets are how many values there are and how many bytes they take up. The table below shows them unpacked.',
+    'The values themselves, packed as section 5 describes. The numbers in brackets are how many values there are and how many bytes they take up. The table of values shows them unpacked.',
   '7777': 'Four 7s, which mark the end of the message.',
 
   // In every section

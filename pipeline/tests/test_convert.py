@@ -107,6 +107,16 @@ def test_header_text(tmp_path, grib):
     assert first.rstrip().endswith("7777 = 7777")
 
 
+def test_raw_messages(tmp_path, grib):
+    """Put back together in their original order, the messages are the same as the file."""
+    output = tmp_path / "out"
+    convert([grib], output)
+    first, second = load(output)["variables"][0]["levels"][0]["times"]
+
+    # The fixture file holds step 3 first, then step 0
+    assert (output / second["message"]).read_bytes() + (output / first["message"]).read_bytes() == grib.read_bytes()
+
+
 def test_code_tables(tmp_path, grib):
     """Every code table named in the headers is written out, with the meanings the headers give."""
     output = tmp_path / "out"
