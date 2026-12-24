@@ -1,4 +1,5 @@
 import json
+import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -104,6 +105,24 @@ def test_header_text(tmp_path, grib):
     assert "codedValues = (1038240," in first
     assert "more values" not in first
     assert first.rstrip().endswith("7777 = 7777")
+
+
+def test_code_tables(tmp_path, grib):
+    """Every code table named in the headers is written out, with the meanings the headers give."""
+    output = tmp_path / "out"
+    convert([grib], output)
+    tables = json.loads((output / "tables.json").read_text(encoding="utf-8"))
+    header = load(output)["variables"][0]["levels"][0]["times"][0]["header"]
+    text = (output / header).read_text(encoding="utf-8")
+
+    named = re.findall(r" = (\d+) \[(.*?) *\((\S+\.table)\) \]", text)
+    assert len(named) > 20
+    for code, meaning, name in named:
+        # Flags are printed as their bits, which aren't in the table as they are
+        if not re.fullmatch("[01]{8}", meaning):
+            assert [code, meaning] in [[row[0], row[2]] for row in tables[name]["rows"]]
+
+    assert tables["grib2/tables/32/3.4.table"]["title"].startswith("Flag table 3.4")
 
 
 def test_newest_run_wins(tmp_path):

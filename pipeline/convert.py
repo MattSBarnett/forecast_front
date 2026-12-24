@@ -16,6 +16,8 @@ from pathlib import Path
 import eccodes
 import numpy as np
 
+from tables import read_table
+
 HERE = Path(__file__).parent
 DEFAULT_SOURCES = HERE / "data" / "ecmwf"
 DEFAULT_OUTPUT = HERE.parent / "web" / "public" / "data"
@@ -204,13 +206,27 @@ def header_path(field: dict) -> str:
 DATA_VALUES = re.compile(r"^(\S+ +codedValues = \(.*?\)) \{\n.*?^\}.*?\n", re.MULTILINE | re.DOTALL)
 
 
-def write_header(message, source: str, target: Path) -> None:
-    """Write the message as plain text, section by section, leaving out the data values."""
+# The code table that ecCodes names after the meaning of a code, such as (grib2/tables/32/1.2.table)
+TABLE_NAME = re.compile(r"\((\S+\.table)\) \]$", re.MULTILINE)
+
+
+def write_header(message, source: str, target: Path) -> set[str]:
+    """Write the message as plain text, without the data values. Returns the code tables it uses."""
     # ecCodes can only write to a real file, so tidy up its text afterwards
     with target.open("w", encoding="utf-8") as f:
         eccodes.codes_dump(message, f, "wmo")
     text = DATA_VALUES.sub(r"\1\n", target.read_text(encoding="utf-8"))
     target.write_text(f"{source}\n\n{text}", encoding="utf-8", newline="\n")
+    return set(TABLE_NAME.findall(text))
+
+
+def write_tables(names: set[str], target: Path) -> None:
+    """Write the code tables the headers use, so the web app can explain them."""
+    tables = {name: read_table(name) for name in sorted(names)}
+    if missing := [name for name, table in tables.items() if table is None]:
+        print(f"Could not read {len(missing)} code tables: {', '.join(missing)}")
+    found = {name: table for name, table in tables.items() if table}
+    target.write_text(json.dumps(found, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
 def convert(paths: list[Path], output: Path) -> None:
@@ -225,6 +241,7 @@ def convert(paths: list[Path], output: Path) -> None:
     wanted = {field["where"]: field for field in fields}
 
     clear(output)
+    tables = set()
     for file_number, message_number, message in read_messages(paths):
         field = wanted.get((file_number, message_number))
         if field is None:
@@ -237,7 +254,9 @@ def convert(paths: list[Path], output: Path) -> None:
         target.write_bytes(stored.tobytes())
 
         source = f"{paths[file_number].name}, message {message_number + 1}"
-        write_header(message, source, output / header_path(field))
+        tables |= write_header(message, source, output / header_path(field))
+
+    write_tables(tables, output / "tables.json")
 
     # Written last, so it only ever lists files that exist
     (output / "latest.json").write_text(json.dumps(catalogue, indent=2) + "\n")

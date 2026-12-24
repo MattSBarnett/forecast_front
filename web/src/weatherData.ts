@@ -1,3 +1,5 @@
+import type { CodeTable } from './headers.ts'
+
 /** Where the grid sits on the globe, the same for every field */
 export interface Grid {
   width: number
@@ -133,6 +135,11 @@ function windSpeeds(variables: Variable[]): Variable[] {
 /** The headers of one GRIB message, as plain text */
 export async function loadHeader(catalogue: Catalogue, file: string): Promise<string> {
   return (await fetchOk(`${file}?v=${encodeURIComponent(catalogue.generated)}`)).text()
+}
+
+/** The code tables that the headers use, by name */
+export async function loadTables(catalogue: Catalogue): Promise<Record<string, CodeTable>> {
+  return (await fetchOk(`tables.json?v=${encodeURIComponent(catalogue.generated)}`)).json()
 }
 
 export function findTime(variable: Variable, level: number, validTime: string): TimeEntry | undefined {

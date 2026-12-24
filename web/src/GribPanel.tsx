@@ -1,8 +1,20 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import HeaderNote from './HeaderNote.tsx'
+import HeaderText from './HeaderText.tsx'
+import { parseHeader, type CodeTable } from './headers.ts'
 import type { Selection } from './selection.ts'
 import SelectionNote from './SelectionNote.tsx'
 import ValuesGrid from './ValuesGrid.tsx'
-import { findTime, loadField, loadHeader, type Catalogue, type Field, type TimeEntry, type Variable } from './weatherData.ts'
+import {
+  findTime,
+  loadField,
+  loadHeader,
+  loadTables,
+  type Catalogue,
+  type Field,
+  type TimeEntry,
+  type Variable,
+} from './weatherData.ts'
 
 interface Props {
   catalogue: Catalogue
@@ -38,6 +50,19 @@ function GribPanel({ catalogue, variable, level, validTime, selection, onSelect 
     }
   }, [catalogue, file])
 
+  const lines = useMemo(() => parseHeader(text), [text])
+
+  const [tables, setTables] = useState<Record<string, CodeTable>>({})
+  useEffect(() => {
+    loadTables(catalogue)
+      .then(setTables)
+      .catch((error) => console.error('Could not load the code tables', error))
+  }, [catalogue])
+
+  // The item being explained, kept when moving to another message that has it too
+  const [chosen, setChosen] = useState<string | null>(null)
+  const item = lines.find((line) => line.item?.id === chosen)?.item
+
   // Usually the field on the map, which is already loaded
   const [shown, setShown] = useState<{ field: Field; time: TimeEntry } | null>(null)
   useEffect(() => {
@@ -65,7 +90,13 @@ function GribPanel({ catalogue, variable, level, validTime, selection, onSelect 
           </select>
         </label>
       )}
-      <pre>{file ? text : 'No GRIB text for this field. Run convert.py again to create it.'}</pre>
+      {file ? (
+        <HeaderText lines={lines} chosen={chosen} onChoose={setChosen} />
+      ) : (
+        <pre>No GRIB text for this field. Run convert.py again to create it.</pre>
+      )}
+      {file && item && <HeaderNote item={item} lines={lines} tables={tables} onClose={() => setChosen(null)} />}
+      {file && !item && <p className="hint">Click a line to see what it means</p>}
       {shown && (
         <>
           <p>
