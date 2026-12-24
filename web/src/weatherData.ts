@@ -210,11 +210,22 @@ export function loadField(
   return field
 }
 
-/** One value as the GRIB file has it, undoing the rounding from storing it as a 16-bit integer */
-export function fileValue({ variable, values }: Field, packing: Packing | null, index: number): number {
+/** The whole number the GRIB file stores for a value, undoing the rounding from storing it as our own 16-bit integer */
+export function packedNumber({ variable, values }: Field, packing: Packing, index: number): number {
   const value = values[index] * variable.scale + variable.offset
-  if (!packing) return value
-  return packing.reference + Math.round((value - packing.reference) / packing.step) * packing.step
+  return Math.round((value - packing.reference) / packing.step)
+}
+
+/** One value as the GRIB file has it, or as close as we have if its packing isn't known */
+export function fileValue(field: Field, packing: Packing | null, index: number): number {
+  if (!packing) return field.values[index] * field.variable.scale + field.variable.offset
+  return packing.reference + packedNumber(field, packing, index) * packing.step
+}
+
+/** Enough decimals to tell neighbouring values apart */
+export function decimalsFor(field: Field, packing: Packing | null): number {
+  const step = packing?.step ?? field.variable.scale
+  return Math.min(10, Math.max(0, Math.ceil(-Math.log10(step)) + 1))
 }
 
 /**

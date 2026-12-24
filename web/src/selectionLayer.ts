@@ -4,6 +4,7 @@ import { isOnMap, MAP_EDGE, type Box } from './selection.ts'
 
 const SOURCE = 'selection'
 const MIDDLE = 'selection-middle'
+const BLOCK = 'selection-block'
 const COLOUR = '#e6007e'
 /** Anything smaller than this on screen, in pixels, is hard to spot */
 const SMALLEST = 12
@@ -56,6 +57,8 @@ function reveal(map: Map, box: Box) {
 export interface SelectionLayer {
   /** Outlines a box, or nothing. The map moves to it if asked, when it can't be seen */
   setBox: (box: Box | null, show: boolean) => void
+  /** Outlines the points stored together with the selected one, or nothing */
+  setBlock: (box: Box | null) => void
   remove: () => void
 }
 
@@ -63,6 +66,19 @@ export interface SelectionLayer {
 export function selectionLayer(map: Map): SelectionLayer {
   map.addSource(SOURCE, { type: 'geojson', data: NOTHING })
   map.addSource(MIDDLE, { type: 'geojson', data: NOTHING })
+  map.addSource(BLOCK, { type: 'geojson', data: NOTHING })
+  map.addLayer({
+    id: 'selection-block-edge',
+    type: 'line',
+    source: BLOCK,
+    paint: { 'line-color': 'white', 'line-width': 4 },
+  })
+  map.addLayer({
+    id: 'selection-block-line',
+    type: 'line',
+    source: BLOCK,
+    paint: { 'line-color': COLOUR, 'line-width': 2, 'line-dasharray': [2, 1.5] },
+  })
   // White underneath, so the outline shows on any colour
   map.addLayer({
     id: 'selection-edge',
@@ -102,10 +118,16 @@ export function selectionLayer(map: Map): SelectionLayer {
       if (dotUntil > 0) map.setLayerZoomRange('selection-dot', 0, dotUntil)
       if (drawn && show) reveal(map, drawn)
     },
+    setBlock(box) {
+      map.getSource<GeoJSONSource>(BLOCK)!.setData(box && isOnMap(box) ? outline(box) : NOTHING)
+    },
     remove() {
       map.removeLayer('selection-dot')
       map.removeLayer('selection-line')
       map.removeLayer('selection-edge')
+      map.removeLayer('selection-block-line')
+      map.removeLayer('selection-block-edge')
+      map.removeSource(BLOCK)
       map.removeSource(MIDDLE)
       map.removeSource(SOURCE)
     },

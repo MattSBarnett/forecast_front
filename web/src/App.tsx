@@ -16,6 +16,8 @@ function App() {
   const [mouse, setMouse] = useState<Position | null>(null)
   const [gribOpen, setGribOpen] = useState(false)
   const [selection, setSelection] = useState<Selection | null>(null)
+  // The points compressed together with the selected one, while looking at the raw bytes
+  const [block, setBlock] = useState<Selection | null>(null)
   const { catalogue, variable, level, times, timeIndex, field } = forecast
   const validTime = times?.[timeIndex].validTime
 
@@ -29,6 +31,8 @@ function App() {
     () => (catalogue && selection && gribOpen ? selectionBox(catalogue.grid, selection) : null),
     [catalogue, selection, gribOpen],
   )
+
+  const blockBox = useMemo(() => (catalogue && block ? selectionBox(catalogue.grid, block) : null), [catalogue, block])
 
   const pickOnMap = ({ lng, lat }: Position) => {
     if (catalogue && gribOpen) setSelection(selectionAt(catalogue.grid, lng, lat))
@@ -47,6 +51,7 @@ function App() {
           wind={wind}
           box={box}
           showBox={selection !== null && selection.finished && selection.from === 'grid'}
+          blockBox={blockBox}
           onHover={setMouse}
           onClick={pickOnMap}
           onBox={gribOpen ? boxOnMap : null}
@@ -76,6 +81,7 @@ function App() {
           validTime={validTime}
           selection={selection}
           onSelect={setSelection}
+          onBlock={setBlock}
         />
       )}
     </div>

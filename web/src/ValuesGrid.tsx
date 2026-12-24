@@ -3,17 +3,19 @@ import { latitudeLabel, longitudeLabel } from './display.ts'
 import { COLUMN, dragCells, ROW, SIDE } from './dragCells.ts'
 import { useView, visible } from './scrolling.ts'
 import type { Selection } from './selection.ts'
-import { fileValue, type Field, type Packing } from './weatherData.ts'
+import { decimalsFor, fileValue, packedNumber, type Field, type Packing } from './weatherData.ts'
 
 interface Props {
   field: Field
   packing: Packing | null
+  /** Show the whole numbers the file stores, rather than the values they stand for */
+  packed: boolean
   selection: Selection | null
   onSelect: (selection: Selection) => void
 }
 
 /** Every value of a field, laid out as rows of latitude and columns of longitude */
-function ValuesGrid({ field, packing, selection, onSelect }: Props) {
+function ValuesGrid({ field, packing, packed, selection, onSelect }: Props) {
   const { grid } = field
   const scroller = useRef<HTMLDivElement>(null)
   // There can be a million values, so only the ones in view are drawn
@@ -38,9 +40,9 @@ function ValuesGrid({ field, packing, selection, onSelect }: Props) {
   const rows = visible(view.top, view.height, ROW, grid.height)
   const columns = visible(view.left, view.width, COLUMN, grid.width)
 
-  // Enough decimals to tell neighbouring values apart
-  const step = packing?.step ?? field.variable.scale
-  const decimals = Math.min(10, Math.max(0, Math.ceil(-Math.log10(step)) + 1))
+  const decimals = decimalsFor(field, packing)
+  const show = (index: number) =>
+    packed && packing ? packedNumber(field, packing, index) : fileValue(field, packing, index).toFixed(decimals)
 
   const isSelected = (row: number, column: number) =>
     selection !== null &&
@@ -81,7 +83,7 @@ function ValuesGrid({ field, packing, selection, onSelect }: Props) {
               cell(
                 c,
                 SIDE + c * COLUMN,
-                fileValue(field, packing, r * grid.width + c).toFixed(decimals),
+                show(r * grid.width + c),
                 isSelected(r, c),
               ),
             )}

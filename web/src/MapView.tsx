@@ -23,6 +23,8 @@ interface Props {
   box: Box | null
   /** Whether to move the map if the area can't be seen */
   showBox: boolean
+  /** An area to outline with a dashed line */
+  blockBox: Box | null
   /** Called with where the mouse is, or null when it leaves the map */
   onHover: (position: Position | null) => void
   onClick: (position: Position) => void
@@ -30,7 +32,7 @@ interface Props {
   onBox: OnBox | null
 }
 
-function MapView({ field, scale, wind, box, showBox, onHover, onClick, onBox }: Props) {
+function MapView({ field, scale, wind, box, showBox, blockBox, onHover, onClick, onBox }: Props) {
   const containerRef = useRef<HTMLDivElement>(null)
   // The latest callbacks, so the map (created once) never calls old ones
   const callbacks = useRef({ onHover, onClick, onBox })
@@ -71,6 +73,10 @@ function MapView({ field, scale, wind, box, showBox, onHover, onClick, onBox }: 
   useEffect(() => {
     selectionRef.current?.setBox(box, showBox)
   }, [map, box, showBox])
+
+  useEffect(() => {
+    selectionRef.current?.setBlock(blockBox)
+  }, [map, blockBox])
 
   const canBox = onBox !== null
   useEffect(() => {
